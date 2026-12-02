@@ -4490,11 +4490,12 @@ class VisTrack(object):  # ensure a new style class
         self._l.trans.color.set(self.color.get_basecolor())
         self._l.mach.color.set(self.color.get_basecolor())
         self._l.gs.color.set(self.color.get_basecolor())
-        # if self._l.wake.vt.assumed and self._l.wake.vt.wake in ('H', 'J'):
-        if self._l.wake.vt.wake in ('H', 'H-', 'H+', 'J'):
+        # Los sufijos RECAT ('H+', 'L-'...) no cambian la categoria de estela:
+        # ver Aircraft.wake_cat. Antes 'L-' se quedaba sin su color por no estar
+        # en la lista, y lo mismo cualquier variante nueva.
+        if Aircraft.wake_cat(self._l.wake.vt.wake) in ('H', 'J'):
             self._l.wake.color.set('yellow')
-        # elif self._l.wake.vt.assumed and self._l.wake.vt.wake in ('L'):
-        elif self._l.wake.vt.wake in ('L', 'L+'):
+        elif Aircraft.wake_cat(self._l.wake.vt.wake) == 'L':
             self._l.wake.color.set('white')
         else:
             self._l.wake.color.set(self.color.get_basecolor())
@@ -4535,11 +4536,12 @@ class VisTrack(object):  # ensure a new style class
         self._l.trans.color.set(self.color.get_basecolor())
         self._l.mach.color.set(self.color.get_basecolor())
         self._l.gs.color.set(self.color.get_basecolor())
-        # if self._l.wake.vt.assumed and self._l.wake.vt.wake in ('H', 'J'):
-        if self._l.wake.vt.wake in ('H', 'H-', 'H+', 'J'):
+        # Los sufijos RECAT ('H+', 'L-'...) no cambian la categoria de estela:
+        # ver Aircraft.wake_cat. Antes 'L-' se quedaba sin su color por no estar
+        # en la lista, y lo mismo cualquier variante nueva.
+        if Aircraft.wake_cat(self._l.wake.vt.wake) in ('H', 'J'):
             self._l.wake.color.set('yellow')
-        # elif self._l.wake.vt.assumed and self._l.wake.vt.wake in ('L'):
-        elif self._l.wake.vt.wake in ('L', 'L+'):
+        elif Aircraft.wake_cat(self._l.wake.vt.wake) == 'L':
             self._l.wake.color.set('white')
         else:
             self._l.wake.color.set(self.color.get_basecolor())

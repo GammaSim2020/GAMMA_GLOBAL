@@ -96,6 +96,19 @@ Since the unification (Fase 3) **airport-specific behaviour must not be written 
 - Document every new key in `docs/PARAMETROS_ESCENARIO.md` (user guide for Excel authors) and in `cambios.md`.
 - `fir` is pickled to the clients: parameters must be plain data (dict/list/str/number).
 
+## Unification work (read first in a new session)
+
+The unification of the three GammaSim versions (GAMMA_GLOBAL + GAMMA + GAMMA_OSF_LEBL) is documented in `docs/`. **Read these before working on the unification:**
+
+- `docs/ANALISIS_UNIFICACION.md` — full analysis, work rules (section 0), phase plan, execution status and user decisions. Update its status section after each phase.
+- `docs/MODIFICACIONES_EXCEL.md` — living list of manual changes the user must make in the scenario Excel files. Update it each phase and remind the user at the end.
+- `docs/PARAMETROS_ESCENARIO.md` — guide to all scenario keys for Excel authors.
+- `docs/HERRAMIENTAS_EDICION.md` — helper scripts to edit iso8859-15/CRLF files at byte level. **The machine does have Python 2.7** (`C:\Python27\python.exe`, 2.7.14): check syntax with `python -m py_compile` and load a scenario for real with it. `py -3` (3.14) is there too, for the editing scripts and for openpyxl.
+
+Working copy: `C:\GAMMA_GLOBAL`. GAMMA, GAMMA_OSF_LEBL and GAMMA_TWRAPS are reference-only. `C:\03 ESCENARIOS` is read-only. git: the repo is `github.com/GammaSim2020/GAMMA_GLOBAL`, branch `main`; commit only when the user asks for it, never push on your own.
+
+Since 2026-12-02 GAMMA_GLOBAL is **the only version**: everything the other three trees have and is still valid has to end up here. Inventory, classification and work plan in `docs/INVENTARIO_VERSIONES_2026-12-02.md` (its section 9 tracks what is already ported).
+
 ## Change Log
 
 `cambios.md` in the repo root tracks all changes with file, method, and reason. **Update it with every modification made.** Follow the existing convention:

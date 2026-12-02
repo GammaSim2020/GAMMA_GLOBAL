@@ -7,15 +7,15 @@ Fecha: 2026-10-01 · Base: **GAMMA_GLOBAL** · Análisis solo de lectura (ningú
 ## 0. Cómo retomar el trabajo (leer primero en una sesión nueva)
 
 **Reglas de trabajo fijadas por el usuario**
-- Se trabaja **directamente sobre `C:\GAMMA_OSF_U\GAMMA_GLOBAL`** (el usuario tiene copia de seguridad). GAMMA y GAMMA_OSF_LEBL son **solo de consulta**.
-- **No escribir nada fuera de `C:\GAMMA_OSF_U`**; preguntar siempre antes si hiciera falta.
-- **git: solo lectura** (`git log`, `git status`) y solo en GAMMA. Nunca escribir en git.
+- Se trabaja **directamente sobre `C:\GAMMA_GLOBAL`** (el usuario tiene copia de seguridad). GAMMA y GAMMA_OSF_LEBL son **solo de consulta**.
+- **No escribir nada fuera de `C:\GAMMA_GLOBAL`**; preguntar siempre antes si hiciera falta.
+- **git**: el repo es `github.com/GammaSim2020/GAMMA_GLOBAL`, rama `main`. Commit solo cuando el usuario lo pida; nunca hacer push por iniciativa propia.
 - **`C:\03 ESCENARIOS`: acceso de SOLO LECTURA** (Excel de escenarios y ejercicios). En una sesión nueva hay que volver a pedir acceso a esa carpeta.
 - Ficheros `.py`: Python 2.7, CRLF y codificación iso8859-15 → editar a nivel de bytes, conservando finales de línea; texto nuevo sin tildes.
 - Cada cambio se anota en `GAMMA_GLOBAL/cambios.md` (entrada nueva arriba) y se actualiza este documento.
-- Verificación disponible: sintaxis Py2.7 con la gramática de lib2to3 (no hay intérprete 2.7; en el equipo hay `python3` 3.10 con openpyxl 3.1.5). El usuario prueba con `python GAMMA.py` desde `GAMMA_GLOBAL` (no usar `GAMMA_Start.py` ni tocar producción).
+- Verificación disponible: **el equipo tiene Python 2.7.14** (`C:\Python27\python.exe`, con openpyxl 2.5.2), así que se comprueba con `python -m py_compile` y se puede cargar un escenario de verdad. También hay `py -3` (3.14) para los scripts de edición. El usuario prueba con `python GAMMA.py` desde `GAMMA_GLOBAL` (no usar `GAMMA_Start.py` ni tocar producción).
 - Trabajar por fases y esperar a que el usuario pruebe antes de pasar a la siguiente.
-- Técnica usada en la Fase 3: script `patch.py` (python3 en el equipo) que sustituye bloques exactos a nivel de bytes, exige una única coincidencia y convierte `\n`→`\r\n`; copias previas en el directorio temporal de la sesión (no en `GAMMA_OSF_U`).
+- Técnica usada en la Fase 3: script `patch.py` (python3 en el equipo) que sustituye bloques exactos a nivel de bytes, exige una única coincidencia y convierte `\n`→`\r\n`; copias previas en el directorio temporal de la sesión (no en `GAMMA_GLOBAL`).
 
 **Siguiente paso:** el usuario prueba la Fase 3 parte 2 y la Fase 4 bloques 1 (alertas), 2 (PVH/CRU/ENT/LIB) y 3 (rendimiento) — listas de pruebas en `cambios.md` y la Fase 5 → Fase 6 (validación por escenario). Pendiente de Fase 5 que no se ha hecho: eliminar el `process_message` comentado de LEBL y los módulos muertos solo existen en GAMMA_OSF_LEBL (no se tocan, es de consulta).
 

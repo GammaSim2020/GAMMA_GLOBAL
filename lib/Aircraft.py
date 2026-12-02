@@ -131,6 +131,17 @@ OSF_BACKPARKSEQ = [ABORT, TAXIREQ, TAXIING_OUT, TERMINATED]
 LDGANOT = "LGA"
 DEPANOT = "DPA"
 HELI_WVC = ['*L', '*M']
+APP_1MN_DIST = 1.0  # NM al umbral a partir de los cuales se aplica 'vel_1MN'
+
+
+def wake_cat(wake):
+    """Categoria de estela sin el sufijo RECAT.
+
+    BADA guarda la estela tal cual viene ('L+', 'M-', 'H+'...). Los signos son solo
+    de representacion (etiqueta del radar y fichas de OSF): para el comportamiento
+    del avion y para cualquier comparacion de categoria, 'L+' y 'L-' son 'L'.
+    """
+    return str(wake or '')[:1].upper()
 
 a = BADA.Atmosphere()
 tas_from_cas = a.get_tas_from_cas
@@ -187,6 +198,34 @@ def get_radio_callsign(cs):
     return rc
 
 
+def app_profile_ias(self):
+    """Devuelve la IAS objetivo del perfil de aproximacion del escenario
+
+    Es 'vel_APP' desde que el avion entra en aproximacion y 'vel_1MN' una vez
+    dentro de la ultima milla al umbral, segun la categoria de estela (la L y los
+    helicopteros por un lado y M/H/J por otro). Devuelve None si no hay datos de
+    escenario o si el escenario no define estos parametros.
+    """
+    if fir is None:
+        return None
+    ligera = wake_cat(self.wake) == 'L' or self.wake_hint in HELI_WVC
+    try:
+        if ligera:
+            (v_app, v_1mn) = (fir.vel_app_l, fir.vel_1mn_l)
+        else:
+            (v_app, v_1mn) = (fir.vel_app, fir.vel_1mn)
+    except AttributeError:
+        return None  # FIR de una version anterior, sin perfil
+    if v_app <= 0.:
+        return None  # El escenario no define perfil: se usan las tablas BADA
+    # dist_thr solo es fiable con el localizador ya capturado: antes de eso
+    # puede traer el valor de una aproximacion anterior (p.ej. tras un MAP).
+    cerca = self.dist_thr is not None and self.dist_thr <= APP_1MN_DIST
+    if v_1mn > 0. and self.esta_en_llz and cerca:
+        return v_1mn
+    return v_app
+
+
 def v(self):
     """Returns the target TAS to acquire"""
     # Devuelve TAS
@@ -196,6 +235,17 @@ def v(self):
         except:
             logging.error("Error setting standard TAS for %s" % self.callsign, exc_info=True)
             return 250.
+
+    # Perfil de aproximacion definido en el escenario ('vel_APP' / 'vel_1MN').
+    # Sustituye a las tablas BADA, que a los niveles de un circuito de aerodromo
+    # dan saltos de velocidad irreales. Solo se consulta en velocidad estandar:
+    # cualquier velocidad ordenada por el pseudopiloto pone std_speed a False y
+    # sale por la rama de arriba, de modo que el mando del puesto siempre manda.
+    if self.to_do == 'app' and self.app_auth and self.pof not in (GROUND, LANDED, TAKEOFF):
+        ias_app = app_profile_ias(self)
+        if ias_app is not None:
+            return tas_from_cas(ias_app, self.lvl * 100)
+
     if self.perf.bada:
         if self.lvl < self.cfl:
             tas = self.perf.get_climb_perf(self.lvl)[0]
@@ -462,8 +512,10 @@ def get_hdg_obj(self, deriva, t):
 
             # Reducir a velocidad de aproximacion solo con el localizador interceptado y a menos de 10 NM,
             # y si el ATC no ha ordenado una velocidad (ias_blocked). Antes se reducia nada mas entrar en _LLZ.
+            # Con perfil de escenario ('vel_APP'/'vel_1MN') no se fuerza nada aqui:
+            # de la velocidad se encarga app_profile_ias() desde v().
             if self.esta_en_llz and dist_thr < 10.0 and not getattr(self, 'ias_blocked', False) \
-                    and self.ias > self.perf.app_tas:
+                    and self.ias > self.perf.app_tas and app_profile_ias(self) is None:
                 self.set_ias(self.perf.app_tas / (1.0 + 0.002 * self.lvl))
 
             if self.action == 0:
@@ -1983,7 +2035,7 @@ class Aircraft:
         else:
             if self.to_do in ['orbit']:
                 return 9.0
-            elif self.wake == 'L':
+            elif wake_cat(self.wake) == 'L':
                 return 15.0
             elif self.type is not None and self.type.upper().startswith('AT') \
                     and fir.aps[0] not in ('GCXO', 'GCTS', 'LEST', 'LEBB', 'LEMG'):

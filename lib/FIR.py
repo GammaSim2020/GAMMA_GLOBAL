@@ -102,6 +102,8 @@ _PARAM_BOOL += ('alertas',)
 _PARAM_BOOL += ('pvh',)
 # Fase 4 bloque 3: refresco del radar de los moviles en vuelo (s); 0 = como el resto
 _PARAM_NUM += ('refresco_aire',)
+# Botonera del controlador: extendida (4 filas, estilo SACTA) o simple de torre (3 filas)
+_PARAM_BOOL += ('botonera_ext',)
 _PARAM_KEYS = _PARAM_BOOL + _PARAM_NUM + _PARAM_LIST + _PARAM_STR + _PARAM_MAP
 
 
@@ -175,6 +177,11 @@ def _default_params(name, aps, sectors, ads=None):
     # Refresco (s) de las etiquetas de los moviles en vuelo en el radar del controlador.
     # 0 = se refrescan con el resto (comportamiento anterior en GAMMA_GLOBAL)
     p['refresco_aire'] = 0
+    # Botonera del puesto de controlador (UCS):
+    #   True  -> extendida de cuatro filas, estilo SACTA (la de GAMMA_GLOBAL y LEBL)
+    #   False -> simple de torre, tres filas (la de la version clasica C:\GAMMA)
+    # Por defecto la extendida, que es lo que hacia GAMMA_GLOBAL en todos los escenarios.
+    p['botonera_ext'] = True
     return p
 
 
@@ -460,6 +467,16 @@ class ESCENARIO:
         self.auto_map = 0.0  # Frustrada automatica al llegar alto al umbral (0 = desactivada)
         self.auto_map_alt = 200.0  # Pies por encima de la senda que disparan la frustrada
         self.app_max_rod = 0.0  # Limite del rate de descenso en APP, ft/min (0 = sin limite)
+        # Perfil de velocidad en aproximacion (IAS), hoja 'Escenario':
+        #   vel_APP -> velocidad a la que tiende el avion al entrar en aproximacion
+        #   vel_1MN -> velocidad a la que tiende dentro de la ultima milla al umbral
+        # Dos columnas: la B para estelas M/H/J y la C para la L (y helicopteros).
+        # 0 = sin perfil, que es el valor por defecto: el escenario que no define
+        # estas filas mantiene las velocidades de las tablas BADA de siempre.
+        self.vel_app = 0.0
+        self.vel_app_l = 0.0
+        self.vel_1mn = 0.0
+        self.vel_1mn_l = 0.0
         self.gates = []
         self.hp = {}
         self.zonasOSF = {}
@@ -541,6 +558,26 @@ class ESCENARIO:
                     self.app_max_rod = float(row[1].value)
                 except:
                     logging.error("Unable to read 'app_max_rod' in 'Escenario' sheet. Error: %s", row)
+
+            # 'vel_APP'/'vel_1MN' llevan dos columnas (estelas M/H/J en B y estela L en C).
+            # Se comparan sin distinguir mayusculas porque en las hojas conviven ambas grafias.
+            elif str(row[0].value).strip().lower() == 'vel_app':
+                try:
+                    if row[1].value is not None:
+                        self.vel_app = float(row[1].value)
+                    if len(row) > 2 and row[2].value is not None:
+                        self.vel_app_l = float(row[2].value)
+                except:
+                    logging.error("Unable to read 'vel_APP' in 'Escenario' sheet. Error: %s", row)
+
+            elif str(row[0].value).strip().lower() == 'vel_1mn':
+                try:
+                    if row[1].value is not None:
+                        self.vel_1mn = float(row[1].value)
+                    if len(row) > 2 and row[2].value is not None:
+                        self.vel_1mn_l = float(row[2].value)
+                except:
+                    logging.error("Unable to read 'vel_1MN' in 'Escenario' sheet. Error: %s", row)
 
             elif row[0].value in ('zonasOSF', 'zonesOSF'):  # 'zonesOSF': nombre usado en LEBL/LEPA/LEMD/LEMG
                 try:
@@ -1343,6 +1380,11 @@ class ESCENARIO:
 
 
 class TRANSFORM:
+    # Contador de puntos sinteticos (los del procedimiento que no coinciden con
+    # ningun fijo publicado). Es de clase a proposito: la numeracion tiene que ser
+    # unica en todo el escenario, y mas aun con varios FIR unidos por Add_fir.
+    synth_seq = 1
+
     def __init__(self):
         pass
 
@@ -1458,7 +1500,13 @@ class TRANSFORM:
 
         return obj
 
-    def findfix(self, rte, points, geo2NM, i, flag, string):
+    def findfix(self, rte, points, geo2NM, flag, string):
+        # Los puntos del procedimiento que no coinciden con ningun fijo publicado
+        # reciben un nombre sintetico: P<n> en el aire (SID/STAR) y R<n> en rodaje
+        # (DEP/LND). Antes la numeracion empezaba de cero en cada procedimiento
+        # ('p0', 'p1'...), asi que dos procedimientos distintos daban el mismo
+        # nombre a puntos distintos. Ahora es unica en todo el escenario.
+        prefix = 'R' if string in ('DEP', 'LND') else 'P'
 
         ord_wp = []
 
@@ -1495,10 +1543,10 @@ class TRANSFORM:
                 pass
             else:
                 if flag and p_rte[2] is not None:
-                    ord_wp.append('p' + str(i) + str(p_rte[2]))
+                    ord_wp.append(prefix + str(TRANSFORM.synth_seq) + str(p_rte[2]))
                 else:
-                    ord_wp.append('p' + str(i))
-                i += 1
+                    ord_wp.append(prefix + str(TRANSFORM.synth_seq))
+                TRANSFORM.synth_seq += 1
             j += 1
 
         return ord_wp
@@ -1521,6 +1569,11 @@ class FIR:
         self.field_up = 0.0  # Alternate plot up-orientation for surface radar
 
         self.coords = {}  # Dictionary with point coordinates
+        # Coordenadas de los puntos de los procedimientos (incluidos los sinteticos
+        # P<n>/R<n>). Va aparte de 'coords' a proposito: RaDisplay pinta como fijos
+        # todo lo que hay en 'coords' y Pseudopilot/UCS lo usan para el snap del
+        # raton. Aqui solo se consulta para resolver nombres.
+        self.proc_coords = {}
         self.rel_points = {}  # Dictionary of points relative to another Format:[RELATIVE_POINT NAME]:[POINT_NAME],
         # [RADIAL],[DISTANCE]
         self.local_maps = {}  # Dictionary of local maps
@@ -1573,6 +1626,11 @@ class FIR:
         self.auto_map = datos_escenario.auto_map
         self.auto_map_alt = datos_escenario.auto_map_alt
         self.app_max_rod = datos_escenario.app_max_rod
+        # Perfil de velocidad en aproximacion (0 = sin perfil, se usan las tablas BADA)
+        self.vel_app = datos_escenario.vel_app
+        self.vel_app_l = datos_escenario.vel_app_l
+        self.vel_1mn = datos_escenario.vel_1mn
+        self.vel_1mn_l = datos_escenario.vel_1mn_l
         self.callsigns = self.load_callsigns()
         self.vel_cruz = datos_escenario.vel_cruz
 
@@ -1724,6 +1782,7 @@ class FIR:
                     sid_desig = sid_desig.upper()
                     rwy_direction.sid_dict[sid_desig] = SID(sid_desig, sid_points, self.coords,
                                                             transformation, self.Geo2NM, index)
+                    self.register_procedure_points(rwy_direction.sid_dict[sid_desig].rte)
 
             # Procedures -> STAR
             if 'ST' in datos_escenario.procedures[ad.code_id][rwy_direction.txt_desig].keys():
@@ -1735,12 +1794,14 @@ class FIR:
                     star_desig = star_desig.upper()
                     rwy_direction.star_dict[star_desig] = STAR(star_desig, star_points, self.coords, transformation,
                                                                self.Geo2NM, index)
+                    self.register_procedure_points(rwy_direction.star_dict[star_desig].rte)
 
             # Procedures -> DEP & LND
             if 'DEP' in datos_escenario.procedures[ad.code_id][rwy_direction.txt_desig].keys():
                 try:
                     for park, points in datos_escenario.procedures[ad.code_id][rwy_direction.txt_desig]['DEP'].items():
                         rwy_direction.dep_dict[park] = DEP(park, points, self.coords, transformation, self.Geo2NM)
+                        self.register_procedure_points(rwy_direction.dep_dict[park].rte)
                 except ValueError:
                     logging.error("Unable to save DEP procedures")
 
@@ -1748,6 +1809,7 @@ class FIR:
                 try:
                     for park, points in datos_escenario.procedures[ad.code_id][rwy_direction.txt_desig]['LND'].items():
                         rwy_direction.lnd_dict[park] = LND(park, points, self.coords, transformation, self.Geo2NM)
+                        self.register_procedure_points(rwy_direction.lnd_dict[park].rte)
                 except ValueError:
                     logging.error("Unable to save LND procedures")
 
@@ -2130,10 +2192,21 @@ class FIR:
             return str(color)
         return 'white'
 
+    def register_procedure_points(self, route):
+        """Guarda las coordenadas de los puntos de un procedimiento para que
+        GetPointCoordinates pueda resolverlos por nombre. Hace falta porque los
+        puntos sinteticos (P<n>/R<n>) no existen en la hoja del escenario y solo
+        viven en el _pos del WayPoint del procedimiento."""
+        for wp in route:
+            if wp._pos is not None:
+                self.proc_coords[str(wp.fix).upper()] = wp._pos
+
     def GetPointCoordinates(self, point_name):
 
         if point_name in self.coords.keys():
             return self.coords[point_name]
+        elif str(point_name).upper() in self.proc_coords:
+            return self.proc_coords[str(point_name).upper()]
         elif re.match(r"X([-+]?(\d+(\.\d*)?|\d*\.\d+))Y([-+]?(\d+(\.\d*)?|\d*\.\d+))", point_name.upper()):
             v = re.match(r"X([-+]?(\d+(\.\d*)?|\d*\.\d+))Y([-+]?(\d+(\.\d*)?|\d*\.\d+))", point_name.upper()).groups()
             return float(v[0]), float(v[3])
@@ -2209,6 +2282,7 @@ def Add_fir(firs, fir):
     firs.ifr_auto_approach = check_len_dict(firs.ifr_auto_approach, fir.ifr_auto_approach)
     firs.boundaries = check_len_dict(firs.boundaries, fir.boundaries)
     firs.coords = check_len_dict(firs.coords, fir.coords)
+    firs.proc_coords = check_len_dict(firs.proc_coords, fir.proc_coords)
     firs.fijos_impresion = check_len_dict(firs.fijos_impresion, fir.fijos_impresion)
     firs.fijos_impresion_bahia = check_len_dict(firs.fijos_impresion_bahia, fir.fijos_impresion_bahia)
     firs.fijos_impresion_secundarios = check_len_dict(firs.fijos_impresion_secundarios, fir.fijos_impresion_secundarios)
@@ -2333,7 +2407,7 @@ class STAR:
     # to support things like SLP and vertical limitations
     def __init__(self, txt_desig, rte, points, Transformaciones, geo2NM, index=0):
 
-        ord_lst = Transformaciones.findfix(rte, points, geo2NM, 0, False, 'STAR')
+        ord_lst = Transformaciones.findfix(rte, points, geo2NM, False, 'STAR')
 
         self.txt_desig = txt_desig
         self.rte = Route.Route(Route.get_waypoints(ord_lst))
@@ -2359,7 +2433,7 @@ class SID:
     # to support things like SLP and vertical limitations
     def __init__(self, txt_desig, rte, points, Transformaciones, geo2NM, index=0):
 
-        ord_lst = Transformaciones.findfix(rte, points, geo2NM, 0, False, 'SID')
+        ord_lst = Transformaciones.findfix(rte, points, geo2NM, False, 'SID')
         self.txt_desig = txt_desig
         self.rte = Route.Route(Route.get_waypoints(ord_lst))
 
@@ -2386,7 +2460,7 @@ class LND:
     # to support things like SLP and vertical limitations
     def __init__(self, txt_desig, rte, points, Transformaciones, geo2NM):
 
-        ord_lst = Transformaciones.findfix(rte, points, geo2NM, 1000, True, 'LND')
+        ord_lst = Transformaciones.findfix(rte, points, geo2NM, True, 'LND')
 
         self.txt_desig = txt_desig
         self.rte = Route.Route(Route.get_waypoints(ord_lst))
@@ -2408,7 +2482,7 @@ class DEP:
     # to support things like SLP and vertical limitations
     def __init__(self, txt_desig, rte, points, Transformaciones, geo2NM):
 
-        ord_lst = Transformaciones.findfix(rte, points, geo2NM, 1000, True, 'DEP')
+        ord_lst = Transformaciones.findfix(rte, points, geo2NM, True, 'DEP')
 
         self.txt_desig = txt_desig
         self.rte = Route.Route(Route.get_waypoints(ord_lst))

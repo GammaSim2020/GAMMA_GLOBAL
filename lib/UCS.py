@@ -1291,11 +1291,15 @@ class UCS(RaDisplay):
             (f.atc_sector == self.sector or f.atc_sector in self.sector.split(','))
         [x0, y0] = self.do_scale(f.pos)
         vt.coords(x0, y0, self.t)
-        if self.fir.cob_radar_inf > 0 and f.lvl < self.fir.cob_radar_inf:
+        # f.lvl puede ser None (vuelo todavia sin nivel asignado) y en Python 2 None
+        # compara menor que cualquier numero: sin este resguardo la traza se ocultaba
+        # por los filtros de nivel sin haber entrado nunca en ellos.
+        lvl_ok = f.lvl is not None
+        if lvl_ok and self.fir.cob_radar_inf > 0 and f.lvl < self.fir.cob_radar_inf:
             vt.visible = False
-        elif self._falt_enabled and f.lvl < self.select_FALT_varmin.get():
+        elif lvl_ok and self._falt_enabled and f.lvl < self.select_FALT_varmin.get():
             vt.visible = False
-        elif self._falt_enabled and f.lvl > self.select_FALT_varmax.get():
+        elif lvl_ok and self._falt_enabled and f.lvl > self.select_FALT_varmax.get():
             vt.visible = False  # Filtro de altitud (FALT) independiente del controlador
         elif not self.filterFGND:
             if f.ias < 50.0:
@@ -1306,7 +1310,12 @@ class UCS(RaDisplay):
         else:
             if self.radar_off and f.pof == 'FLYING':
                 vt.visible = False
+            # vt.alt vale la cadena 'GND' con el avion en tierra y None si todavia no
+            # tiene nivel. En Python 2 'GND' < 50. sale False por la ordenacion entre
+            # tipos (acertaba por accidente), pero None < 50. es True y el avion se
+            # ocultaba. Este filtro es solo para trafico en vuelo: se excluyen las dos.
             elif self.sector in self.fir.param('min_alt_visible', {}) \
+                    and vt.alt is not None and vt.alt != 'GND' \
                     and vt.alt < self.fir.param('min_alt_visible', {})[self.sector]:
                 vt.visible = False  # Filtro de altitud por sector (parametro 'min_alt_visible'; LEGR 5000 ft)
             elif vt.local_dep and self.smrOn:
@@ -2328,7 +2337,1004 @@ class ventana_auxiliar:
             except:
                 logging.debug("Unable to show/hide localmaps", exc_info=True)
 
+    def redraw_torre(self):
+        """Botonera simple de torre (3 filas).
+
+        Es la botonera de la version clasica (C:\GAMMA). Se usa cuando el escenario
+        declara 'botonera_ext' = 0 en la hoja 'Escenario'; con el valor por defecto
+        se monta la extendida de cuatro filas de redraw().
+        """
+        master = self.master
+        w = master.c
+        ancho = master.width
+        alto = master.height
+        scale = master.scale
+
+        w.delete(self.toolbar_id)
+
+        # ===== CONFIGURACION DE TAMANOS DE BOTONES =====
+        BUTTON_HEIGHT = 1
+        BUTTON_HEIGHT_PX = 25
+        BUTTON_WIDTH_NORMAL = 8
+        BUTTON_WIDTH_HALF = 4
+        BUTTON_FONT = ('TkDefaultFont', 9, 'bold')
+        SMALL_FONT = ('TkDefaultFont', 8, 'bold')
+
+        MINIMUM_DISPLACEMENT = 80
+        NORMAL_DISPLACEMENT = 10
+        MAXIMUM_DISPLACEMENT = 3
+
+        def set_displacement(mouse_pressed_button):
+            if mouse_pressed_button == 1:
+                return NORMAL_DISPLACEMENT
+            elif mouse_pressed_button == 2:
+                return MAXIMUM_DISPLACEMENT
+            elif mouse_pressed_button == 3:
+                return MINIMUM_DISPLACEMENT
+
+        def b_izquierda(event):
+            master.center_x += ancho / set_displacement(event.num)
+            master.reposition()
+
+        def b_derecha(event):
+            master.center_x -= ancho / set_displacement(event.num)
+            master.reposition()
+
+        def b_arriba(event):
+            master.center_y += alto / set_displacement(event.num)
+            master.reposition()
+
+        def b_abajo(event):
+            master.center_y -= alto / set_displacement(event.num)
+            master.reposition()
+
+        MINIMUM_SCALE_FACTOR = 1.01
+        NORMAL_SCALE_FACTOR = 1.1
+        MAXIMUM_SCALE_FACTOR = 1.5
+
+        LABEL_MIN_FONT_SIZE = 8
+        LABEL_MAX_FONT_SIZE = 16
+        LABEL_SIZE_STEP = 1
+
+        def set_zoom_scale_on_event(event_number=1):
+            if event_number == 3:
+                return MINIMUM_SCALE_FACTOR
+            elif event_number == 2:
+                return MAXIMUM_SCALE_FACTOR
+            elif event_number == 1:
+                return NORMAL_SCALE_FACTOR
+
+        def b_zoom_mas(event):
+            master.scale *= set_zoom_scale_on_event(event.num)
+            master.reposition()
+            update_scale_display()
+
+        def b_zoom_menos(event):
+            master.scale /= set_zoom_scale_on_event(event.num)
+            master.reposition()
+            update_scale_display()
+
+        def b_standard():
+            master.center_x = ancho / 2
+            master.center_y = (alto - 40.) / 2
+            master.get_scale()
+            master.reposition()
+            update_scale_display()
+
+        def scale_to_nm(scale):
+            """Convierte valor de scale a millas nauticas"""
+            if scale == 0:
+                return 0.0
+            nm_value = (469.7 * 0.84) / scale
+            return nm_value
+
+        def update_scale_display():
+            """Actualiza el display de escala de zoom en formato NM"""
+            nm_value = scale_to_nm(master.scale)
+            scale_text = "%.1f NM" % nm_value
+            self.distance_var.set(scale_text)
+
+        def b_show_hide_localmaps():
+            master.local_maps_shown = []
+            for map_name in master.fir.local_maps:
+                try:
+                    if self.var_ver_localmap[map_name].get() != 0:
+                        master.local_maps_shown.append(map_name)
+                        self.master.maps[map_name].show()
+                    else:
+                        self.master.maps[map_name].hide()
+                except:
+                    logging.debug("Unable to show/hide localmaps", exc_info=True)
+
+        # TODO: To show maps from FIR file at start
+        b_show_hide_localmaps()
+        self.b_show_hide_localmaps = b_show_hide_localmaps
+
+        def ver_detalles():
+            """Show a dialog to view details of the selected flight"""
+            sel = self.master.selected_track
+            if sel == None:
+                RaDialog(w, label='Ver Detalles', text='No hay ningun vuelo seleccionado')
+                return
+            RaDialog(self.master.c, label=sel.cs + ': Detalles',
+                     text='Origen: ' + sel.adep +
+                          '\tDestino: ' + sel.ades +
+                          '\nTipo:   ' + sel.type.ljust(4) +
+                          '\tRFL:     ' + str(int(sel.rfl)) +
+                          '\nCallsign: ' + sel.radio_cs)
+
+        # === FUNCIONES PARA MOVIMIENTO DIAGONAL DE ETIQUETAS ===
+        def b_arriba_izquierda(event):
+            """Mueve etiquetas en diagonal arriba-izquierda"""
+            from math import sin, cos, radians
+            if master.selected_track is not None:
+                track = master.selected_track
+                if track.visible:
+                    track.auto_separation = False
+                    track.label_heading = 225.0
+                    track.label_radius = track.l_font_size * 3
+                    new_label_x = track.x + track.label_radius * sin(radians(track.label_heading))
+                    new_label_y = track.y + track.label_radius * cos(radians(track.label_heading))
+                    track.reposition_label(new_label_x, new_label_y)
+            else:
+                for track in master.tracks:
+                    if track.visible:
+                        track.auto_separation = False
+                        track.label_heading = 225.0
+                        track.label_radius = track.l_font_size * 3
+                        new_label_x = track.x + track.label_radius * sin(radians(track.label_heading))
+                        new_label_y = track.y + track.label_radius * cos(radians(track.label_heading))
+                        track.reposition_label(new_label_x, new_label_y)
+
+        def b_arriba_derecha(event):
+            """Mueve etiquetas en diagonal arriba-derecha"""
+            from math import sin, cos, radians
+            if master.selected_track is not None:
+                track = master.selected_track
+                if track.visible:
+                    track.auto_separation = False
+                    track.label_heading = 135.0
+                    track.label_radius = track.l_font_size * 3
+                    new_label_x = track.x + track.label_radius * sin(radians(track.label_heading))
+                    new_label_y = track.y + track.label_radius * cos(radians(track.label_heading))
+                    track.reposition_label(new_label_x, new_label_y)
+            else:
+                for track in master.tracks:
+                    if track.visible:
+                        track.auto_separation = False
+                        track.label_heading = 135.0
+                        track.label_radius = track.l_font_size * 3
+                        new_label_x = track.x + track.label_radius * sin(radians(track.label_heading))
+                        new_label_y = track.y + track.label_radius * cos(radians(track.label_heading))
+                        track.reposition_label(new_label_x, new_label_y)
+
+        def b_abajo_izquierda(event):
+            """Mueve etiquetas en diagonal abajo-izquierda"""
+            from math import sin, cos, radians
+            if master.selected_track is not None:
+                track = master.selected_track
+                if track.visible:
+                    track.auto_separation = False
+                    track.label_heading = 315.0
+                    track.label_radius = track.l_font_size * 3
+                    new_label_x = track.x + track.label_radius * sin(radians(track.label_heading))
+                    new_label_y = track.y + track.label_radius * cos(radians(track.label_heading))
+                    track.reposition_label(new_label_x, new_label_y)
+            else:
+                for track in master.tracks:
+                    if track.visible:
+                        track.auto_separation = False
+                        track.label_heading = 315.0
+                        track.label_radius = track.l_font_size * 3
+                        new_label_x = track.x + track.label_radius * sin(radians(track.label_heading))
+                        new_label_y = track.y + track.label_radius * cos(radians(track.label_heading))
+                        track.reposition_label(new_label_x, new_label_y)
+
+        def b_abajo_derecha(event):
+            """Mueve etiquetas en diagonal abajo-derecha"""
+            from math import sin, cos, radians
+            if master.selected_track is not None:
+                track = master.selected_track
+                if track.visible:
+                    track.auto_separation = False
+                    track.label_heading = 45.0
+                    track.label_radius = track.l_font_size * 3
+                    new_label_x = track.x + track.label_radius * sin(radians(track.label_heading))
+                    new_label_y = track.y + track.label_radius * cos(radians(track.label_heading))
+                    track.reposition_label(new_label_x, new_label_y)
+            else:
+                for track in master.tracks:
+                    if track.visible:
+                        track.auto_separation = False
+                        track.label_heading = 45.0
+                        track.label_radius = track.l_font_size * 3
+                        new_label_x = track.x + track.label_radius * sin(radians(track.label_heading))
+                        new_label_y = track.y + track.label_radius * cos(radians(track.label_heading))
+                        track.reposition_label(new_label_x, new_label_y)
+
+        """===== Nueva botonera tipo torre simple (3 filas) ====="""
+        ventana = tix.Frame(w, bg="#534d4d", width=ancho)
+
+        # ===== GRID UNIFICADO: 42 columnas globales =====
+        NUM_COLUMNAS = 40
+        for col in range(NUM_COLUMNAS):
+            ventana.grid_columnconfigure(col, weight=1, uniform='unified')
+        for row in range(3):
+            ventana.grid_rowconfigure(row, weight=1)
+
+        # === Funciones popup reutilizadas ===
+
+        def mapas_buttons():
+            if self._mapas_window_open:
+                self.close_windows()
+                return
+            self.close_windows()
+            ventana_mapas = tix.Frame(w)
+            myrow = 0
+            map_name_list = master.fir.local_maps.keys()
+            map_name_list.sort()
+            mycolumn = 0
+            for map_name in self.master.fir.local_maps_order:
+                self.but_ver_local_map = tix.Checkbutton(ventana_mapas, text=map_name,
+                                                         variable=self.var_ver_localmap[map_name],
+                                                         command=b_show_hide_localmaps)
+                self.but_ver_local_map.grid(column=mycolumn, row=myrow, sticky=tix.W)
+                if myrow > 10:
+                    mycolumn += 1
+                    myrow = 0
+                else:
+                    myrow += 1
+            i = w.create_window(ventana.winfo_x() + self.but_ver_maps.winfo_x(), alto - ventana.winfo_height(),
+                                window=ventana_mapas, anchor='sw')
+            self._mapas_window_id = i
+            self.opened_windows.append(i)
+            self._mapas_window_open = True
+
+        def tabs_buttons():
+            if self._tabs_window_open:
+                self.close_windows()
+                return
+            self.close_windows()
+            ventana_tabs = tix.Frame(w)
+
+            self.var_ver_coor_tab.set(master.coor_tabular.showed)
+            self.var_ver_preact_tab.set(master.preact_tabular.showed)
+            self.var_ver_act_tab.set(master.act_tabular.showed)
+            self.var_ver_windrose.set(master.windrose.showed)
+            if master.fir.sacta_mode[master.sector.split(",")[0]] == 'OSF':
+                if self.master.disp_number == 1:
+                    self.var_ver_fichas_tab.set(master.fichas_tabular.showed)
+                    self.var_ver_predesp_tab.set(master.predesp_tabular.showed)
+            else:
+                bahia_unica = master.get_atc_bahia()
+                if bahia_unica is not None:
+                    self.var_ver_bahia_tab.set(bahia_unica.showed)
+
+            self.but_coordinated = tix.Checkbutton(ventana_tabs, text='Coordinados', variable=self.var_ver_coor_tab,
+                                                   command=master.coor_tabular.conmuta)
+            self.but_coordinated.grid(column=0, row=1, sticky=tix.W)
+            self.but_preactive = tix.Checkbutton(ventana_tabs, text='Preactivos', variable=self.var_ver_preact_tab,
+                                                 command=master.preact_tabular.conmuta)
+            self.but_preactive.grid(column=0, row=2, sticky=tix.W)
+            self.but_active = tix.Checkbutton(ventana_tabs, text='Activos', variable=self.var_ver_act_tab,
+                                              command=master.act_tabular.conmuta)
+            self.but_active.grid(column=0, row=3, sticky=tix.W)
+            self.but_windrose = tix.Checkbutton(ventana_tabs, text='Anemometro', variable=self.var_ver_windrose,
+                                                     command=master.windrose.conmuta)
+            self.but_windrose.grid(column=0, row=4, sticky=tix.W)
+
+            if master.fir.sacta_mode[master.sector] == 'OSF':
+                # La bahia de fichas solo existe en el display 1: los botones
+                # de visibilidad solo se ofrecen en ese display
+                if master.disp_number == 1:
+                    self.but_predesp = tix.Checkbutton(ventana_tabs, text='Previstos',
+                                                       variable=self.var_ver_predesp_tab,
+                                                       command=master.predesp_tabular.conmuta)
+                    self.but_predesp.grid(column=0, row=5, sticky=tix.W)
+                    self.but_printlist = tix.Checkbutton(ventana_tabs, text='OSF',
+                                                         variable=self.var_ver_fichas_tab,
+                                                         command=master.fichas_tabular.conmuta)
+                    self.but_printlist.grid(column=0, row=6, sticky=tix.W)
+            else:
+                # El boton conmuta la bahia unica, viva en el display que viva
+                bahia_unica = master.get_atc_bahia()
+                if bahia_unica is not None:
+                    self.but_printlist = tix.Checkbutton(ventana_tabs, text='Bahia',
+                                                         variable=self.var_ver_bahia_tab,
+                                                         command=bahia_unica.conmuta)
+                    self.but_printlist.grid(column=0, row=5, sticky=tix.W)
+
+            i = w.create_window(ventana.winfo_x() + self.but_ver_tabs.winfo_x(), alto - ventana.winfo_height(),
+                                window=ventana_tabs, anchor='sw')
+            self._tabs_window_id = i
+            self.opened_windows.append(i)
+            self._tabs_window_open = True
+
+        # Display de distancia/escala en NM
+        def show_scale_menu(event=None):
+            """Muestra menu con escalas predefinidas"""
+            menu = tix.Menu(self.but_distance, tearoff=0, bg='#534d4d', fg='white')
+            predefined_scales = [0.84, 4.0, 8.0, 16.0, 24.0, 32.0, 40.0]
+            for nm_value in predefined_scales:
+                menu.add_command(
+                    label="%.2f NM" % nm_value if nm_value < 1.0 else "%.1f NM" % nm_value,
+                    command=lambda nm=nm_value: set_predefined_scale(nm)
+                )
+            try:
+                menu.tk_popup(event.x_root, event.y_root)
+            finally:
+                menu.grab_release()
+
+        def set_predefined_scale(nm_target):
+            """Ajusta master.scale para mostrar un valor especifico en NM"""
+            master.scale = (469.7 * 0.84) / nm_target
+            master.reposition()
+            update_scale_display()
+
+        # V (control velocidad - funcionalidad original)
+        def cambia_vect_vel(e=None):
+            master.change_speed_vector(self.speed_vector_var.get() / 60.)
+
+        # SEP (funcionalidad original: toggle auto separacion)
+        def toggle_sep():
+            master.toggle_auto_separation()
+            self.auto_sep.set(master.auto_separation)
+
+        """===== FILA 1 (Abajo - row 2) ====="""
+        current_col = 0
+
+        # MAPAS
+        self.but_ver_maps = tix.Button(ventana, text='MAPAS', height=BUTTON_HEIGHT)
+        self.wrap_button_with_toggle(self.but_ver_maps)
+        self.but_ver_maps.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+        self.but_ver_maps['command'] = mapas_buttons
+
+        # DAT AES
+        self.but_dates = self.create_toggle_button(ventana, {'text': 'DAT AES', 'height': BUTTON_HEIGHT}, None)
+        self.but_dates.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # 33NM (display de escala)
+        self.distance_var = tix.StringVar()
+        self.distance_var.set("-- NM")
+        self.but_distance = tix.Button(ventana, textvariable=self.distance_var, height=BUTTON_HEIGHT, bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+        self.but_distance.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        self.but_distance.bind("<Button-1>", show_scale_menu)
+        current_col += 2
+        update_scale_display()
+
+        # EXP+
+        self.but_exp_plus = self.create_toggle_button(ventana, {'text': 'EXP+', 'height': BUTTON_HEIGHT}, None)
+        self.but_exp_plus.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # EXP-
+        self.but_exp_minus = self.create_toggle_button(ventana, {'text': 'EXP-', 'height': BUTTON_HEIGHT}, None)
+        self.but_exp_minus.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # Zoom in (lupa +)
+        self.but_zoom_in = tix.Button(ventana, bitmap='@' + IMGDIR + 'zoom.xbm', height=BUTTON_HEIGHT_PX, bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+        self.but_zoom_in.bind("<Button-1>", b_zoom_mas)
+        self.but_zoom_in.bind("<Button-2>", b_zoom_mas)
+        self.but_zoom_in.bind("<Button-3>", b_zoom_mas)
+        self.but_zoom_in.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # Zoom out (lupa -)
+        self.but_zoom_out = tix.Button(ventana, bitmap='@' + IMGDIR + 'unzoom.xbm', height=BUTTON_HEIGHT_PX, bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+        self.but_zoom_out.bind("<Button-1>", b_zoom_menos)
+        self.but_zoom_out.bind("<Button-2>", b_zoom_menos)
+        self.but_zoom_out.bind("<Button-3>", b_zoom_menos)
+        self.but_zoom_out.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # Espacio negro de separacion
+        relleno_f1_1 = tix.Frame(ventana, height=BUTTON_HEIGHT_PX, bg='black')
+        relleno_f1_1.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # Flechas de navegacion (pan): izquierda, derecha, abajo, arriba
+        self.but_izq = tix.Button(ventana, bitmap='@' + IMGDIR + 'left.xbm', height=BUTTON_HEIGHT_PX, bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+        self.but_izq.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+        self.but_izq.bind("<Button-1>", b_izquierda)
+        self.but_izq.bind("<Button-2>", b_izquierda)
+        self.but_izq.bind("<Button-3>", b_izquierda)
+
+        self.but_derecha = tix.Button(ventana, bitmap='@' + IMGDIR + 'right.xbm', height=BUTTON_HEIGHT_PX, bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+        self.but_derecha.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+        self.but_derecha.bind("<Button-1>", b_derecha)
+        self.but_derecha.bind("<Button-2>", b_derecha)
+        self.but_derecha.bind("<Button-3>", b_derecha)
+
+        self.but_abajo = tix.Button(ventana, bitmap='@' + IMGDIR + 'down.xbm', height=BUTTON_HEIGHT_PX, bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+        self.but_abajo.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+        self.but_abajo.bind("<Button-1>", b_abajo)
+        self.but_abajo.bind("<Button-2>", b_abajo)
+        self.but_abajo.bind("<Button-3>", b_abajo)
+
+        self.but_arriba = tix.Button(ventana, bitmap='@' + IMGDIR + 'up.xbm', height=BUTTON_HEIGHT_PX, bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+        self.but_arriba.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+        self.but_arriba.bind("<Button-1>", b_arriba)
+        self.but_arriba.bind("<Button-2>", b_arriba)
+        self.but_arriba.bind("<Button-3>", b_arriba)
+
+        # MEC COUNT (nuevo)
+        self.but_mec_count = self.create_toggle_button(ventana, {'text': 'MEC\nCOUNT', 'height': BUTTON_HEIGHT, 'font': SMALL_FONT}, None)
+        self.but_mec_count.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # DESCENT
+        self.but_descent = self.create_toggle_button(ventana, {'text': 'DESCENT', 'height': BUTTON_HEIGHT, 'font': SMALL_FONT}, None)
+        self.but_descent.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # CENT (centrar vista)
+        self.but_standard = self.create_toggle_button(ventana, {'text': 'CENT', 'height': BUTTON_HEIGHT}, b_standard)
+        self.but_standard.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+
+        # Variables de texto para los botones MIN/MAX (muestran el valor actual formateado)
+        self._falt_min_textvar = tix.StringVar(ventana)
+        self._falt_max_textvar = tix.StringVar(ventana)
+
+        def _update_falt_labels(*_args):
+            min_val = int(self.master.select_FALT_varmin.get())
+            max_val = int(self.master.select_FALT_varmax.get())
+            self._falt_min_textvar.set('%03d' % min_val)
+            self._falt_max_textvar.set('%03d' % max_val)
+            enabled = self.master._falt_enabled
+            but_min = getattr(self, 'but_falt_min', None)
+            but_max = getattr(self, 'but_falt_max', None)
+            if but_min:
+                if enabled and min_val > 0:
+                    but_min.configure(bg=self.ACTIVE_BG, fg=self.ACTIVE_FG)
+                else:
+                    but_min.configure(bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+            if but_max:
+                if enabled and max_val < 990:
+                    but_max.configure(bg=self.ACTIVE_BG, fg=self.ACTIVE_FG)
+                else:
+                    but_max.configure(bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+
+        def _toggle_falt():
+            self.master._falt_enabled = not self.master._falt_enabled
+            but_falt = getattr(self, 'but_falt', None)
+            if but_falt:
+                if self.master._falt_enabled:
+                    but_falt.configure(bg=self.ACTIVE_BG, fg=self.ACTIVE_FG)
+                else:
+                    but_falt.configure(bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+            _update_falt_labels()
+            master.update_tracks()
+
+        self.master.select_FALT_varmin.trace('w', _update_falt_labels)
+        self.master.select_FALT_varmax.trace('w', _update_falt_labels)
+        _update_falt_labels()
+
+        # --- Toplevel reutilizable para elegir un valor de altitud ---
+        self._falt_selector_win = None
+
+        def open_falt_selector(is_min, anchor_button):
+            """Abre Toplevel con Listbox+Entry para elegir MIN o MAX."""
+            if self._falt_selector_win is not None:
+                try:
+                    self._falt_selector_win.destroy()
+                except Exception:
+                    pass
+                self._falt_selector_win = None
+
+            var = self.master.select_FALT_varmin if is_min else self.master.select_FALT_varmax
+            title_text = 'FALT INF' if is_min else 'FALT SUP'
+
+            win = tix.Toplevel(ventana)
+            win.title(title_text)
+            win.resizable(False, False)
+            win.configure(bg=self.NORMAL_BG)
+            win.overrideredirect(True)
+            self._falt_selector_win = win
+
+            # Crear widgets primero, luego posicionar tras calcular altura real
+            anchor_button.update_idletasks()
+            bx = anchor_button.winfo_rootx()
+            by = anchor_button.winfo_rooty()
+            win.geometry('+%d+%d' % (-2000, -2000))  # fuera de pantalla hasta posicionar
+
+            # Barra de titulo con aspa de cierre
+            frame_title = tix.Frame(win, bg='#3a3535')
+            frame_title.pack(fill='x')
+            tix.Label(frame_title, text=title_text, bg='#3a3535', fg=self.NORMAL_FG,
+                      font=SMALL_FONT).pack(side='left', padx=4)
+            btn_close = tix.Button(frame_title, text='x', bg='#3a3535', fg=self.NORMAL_FG,
+                                   font=SMALL_FONT, relief='flat', bd=0,
+                                   activebackground='#666060', activeforeground='white',
+                                   padx=4, pady=0)
+            btn_close.pack(side='right')
+
+            frame_list = tix.Frame(win, bg=self.NORMAL_BG)
+            frame_list.pack(fill='both', expand=True, padx=2, pady=2)
+
+            scrollbar = tix.Scrollbar(frame_list, orient='vertical')
+            # 990 arriba, 000 abajo
+            values = ['%03d' % v for v in range(990, -10, -10)]
+            listbox = tix.Listbox(frame_list, yscrollcommand=scrollbar.set,
+                                  height=8, width=6,
+                                  bg='#3a3535', fg=self.NORMAL_FG,
+                                  selectbackground='#7a7070',
+                                  font=SMALL_FONT, exportselection=False)
+            scrollbar.configure(command=listbox.yview)
+            scrollbar.pack(side='right', fill='y')
+            listbox.pack(side='left', fill='both', expand=True)
+
+            for v in values:
+                listbox.insert('end', v)
+
+            # Preseleccionar el valor actual (indice en lista invertida)
+            current_val = int(var.get())
+            current_idx = (990 - (current_val // 10) * 10) // 10
+            if 0 <= current_idx < len(values):
+                listbox.selection_set(current_idx)
+                listbox.see(current_idx)
+
+            entry_var = tix.StringVar(win, value='%03d' % current_val)
+            entry = tix.Entry(win, textvariable=entry_var, width=6,
+                              bg='#a0a0a0', fg=self.NORMAL_FG,
+                              insertbackground=self.NORMAL_FG,
+                              font=SMALL_FONT)
+            entry.pack(fill='x', padx=2, pady=(0, 2))
+
+            # Posicionar ahora que los widgets tienen altura real
+            win.update_idletasks()
+            win_h = win.winfo_reqheight()
+            win.geometry('+%d+%d' % (bx, by - win_h - 60))
+
+            def _close_selector():
+                try:
+                    if self._falt_selector_win is win:
+                        win.destroy()
+                        self._falt_selector_win = None
+                except Exception:
+                    pass
+
+            btn_close.configure(command=_close_selector)
+
+            def _apply_and_close(raw):
+                try:
+                    # Campo libre: se aplica el valor exacto introducido, solo acotado
+                    # a [0, 990] (la lista usa multiplos de 10, pero el Entry no obliga a ello)
+                    val = max(0, min(990, int(raw)))
+                    var.set(val)
+                    master.update_tracks()
+                except ValueError:
+                    pass
+                _close_selector()
+
+            def _on_listbox_select(*_):
+                sel = listbox.curselection()
+                if sel:
+                    _apply_and_close(listbox.get(sel[0]))
+
+            def _on_entry_enter(*_):
+                _apply_and_close(entry_var.get())
+
+            # Rueda del raton -> scroll del listbox
+            def _on_mousewheel(event):
+                listbox.yview('scroll', -1 if event.delta > 0 else 1, 'units')
+
+            listbox.bind('<MouseWheel>', _on_mousewheel)
+            win.bind('<MouseWheel>', _on_mousewheel)
+
+            # Limitar Entry a 3 caracteres numericos
+            def _validate_entry(P):
+                return P.isdigit() and len(P) <= 3 or P == ''
+
+            vcmd = win.register(_validate_entry)
+            entry.configure(validate='key', validatecommand=(vcmd, '%P'))
+
+            listbox.bind('<ButtonRelease-1>', _on_listbox_select)
+            entry.bind('<Return>', _on_entry_enter)
+
+            entry.focus_set()
+
+        # Espacio negro de separacion
+        relleno_f1_2 = tix.Frame(ventana, height=BUTTON_HEIGHT_PX, bg='black')
+        relleno_f1_2.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # Boton MIN (valor inferior del filtro de altitud)
+        self.but_falt_min = tix.Button(ventana, textvariable=self._falt_min_textvar,
+                                       height=BUTTON_HEIGHT, font=SMALL_FONT,
+                                       bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+        self.but_falt_min.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        self.but_falt_min.bind('<Button-1>', lambda *_: open_falt_selector(True, self.but_falt_min))
+        current_col += 2
+
+        # Boton MAX (valor superior del filtro de altitud)
+        self.but_falt_max = tix.Button(ventana, textvariable=self._falt_max_textvar,
+                                       height=BUTTON_HEIGHT, font=SMALL_FONT,
+                                       bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+        self.but_falt_max.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        self.but_falt_max.bind('<Button-1>', lambda *_: open_falt_selector(False, self.but_falt_max))
+        current_col += 2
+
+        # Boton FALT (master on/off del filtro de altitud)
+        self.but_falt = tix.Button(ventana, text='FALT', height=BUTTON_HEIGHT,
+                                   font=BUTTON_FONT, bg=self.NORMAL_BG, fg=self.NORMAL_FG,
+                                   command=_toggle_falt)
+        self.but_falt.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # ORIENT (seleccion orientacion NORTH/FIELD)
+        self.but_orient = tix.Button(ventana, text='ORIENT', height=BUTTON_HEIGHT, font=SMALL_FONT,
+                                     bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+        self.wrap_button_with_toggle(self.but_orient)
+        self.but_orient.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        orientations = ['NORTH', 'FIELD']
+
+        def orient_buttons():
+            if self._orient_window_open:
+                self.close_windows()
+                return
+            self.close_windows()
+            ventana_orient = tix.Frame(w, bg='gray')
+            irow = 0
+            for orientation in orientations:
+                command = lambda x=orientation: select_orient(x)
+                btn = tix.Button(ventana_orient, text=orientation, command=command)
+                btn.grid(column=0, row=irow, sticky=tix.E + tix.W)
+                irow += 1
+            i = w.create_window(ventana.winfo_x() + self.but_orient.winfo_x(),
+                                alto - ventana.winfo_height(),
+                                window=ventana_orient, anchor='sw')
+            self._orient_window_id = i
+            self.opened_windows.append(i)
+            self._orient_window_open = True
+
+        self.but_orient['command'] = orient_buttons
+
+        def select_orient(value):
+            self.close_windows()
+            master.orient = value
+            self.but_orient['text'] = value
+            master.refresco = 1.
+            master.reposition()
+
+        # MENU
+        self.but_menu = self.create_toggle_button(ventana, {'text': 'MENU', 'height': BUTTON_HEIGHT}, None)
+        self.but_menu.grid(row=2, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        """===== FILA 2 (Media - row 1) ====="""
+        current_col = 0
+
+        # AAEES INACTIVAS
+        self.but_aes_inact = self.create_toggle_button(ventana, {'text': 'AAEES\nINACTIVAS', 'height': BUTTON_HEIGHT, 'font': SMALL_FONT}, None)
+        self.but_aes_inact.grid(row=1, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # Espacio negro de separacion
+        relleno_f2_1 = tix.Frame(ventana, height=BUTTON_HEIGHT_PX, bg='black')
+        relleno_f2_1.grid(row=1, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # GML
+        self.but_gml = self.create_toggle_button(ventana, {'text': 'GML', 'height': BUTTON_HEIGHT}, None)
+        self.but_gml.grid(row=1, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # BRILLOS
+        self.but_bri = self.create_toggle_button(ventana, {'text': 'BRILLOS', 'height': BUTTON_HEIGHT, 'font': SMALL_FONT}, master.rabrightness.conmuta)
+        self.but_bri.grid(row=1, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # DEFECTOS
+        self.but_defecto = self.create_toggle_button(ventana, {'text': 'DEFECTOS', 'height': BUTTON_HEIGHT, 'font': SMALL_FONT}, None)
+        self.but_defecto.grid(row=1, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # Espacio negro medio (1 col)
+        relleno_f2_2 = tix.Frame(ventana, height=BUTTON_HEIGHT_PX, bg='black')
+        relleno_f2_2.grid(row=1, column=current_col, columnspan=1, padx=0, pady=0, sticky='nsew')
+        current_col += 1
+
+        # OR MRC (mitad de tamaño)
+        self.but_or_mrc = self.create_toggle_button(ventana, {'text': 'OR\nMRC', 'height': BUTTON_HEIGHT, 'width': BUTTON_WIDTH_HALF, 'font': SMALL_FONT}, None)
+        self.but_or_mrc.grid(row=1, column=current_col, columnspan=1, padx=0, pady=0, sticky='nsew')
+        current_col += 1
+
+        # Flechas diagonales para mover etiquetas (mitad de tamaño cada una)
+        self.but_upleft = tix.Button(ventana, bitmap='@' + IMGDIR + 'upleft.xbm', height=BUTTON_HEIGHT_PX, width=BUTTON_WIDTH_HALF, bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+        self.but_upleft.bind("<Button-1>", b_arriba_izquierda)
+        self.but_upleft.bind("<Button-2>", b_arriba_izquierda)
+        self.but_upleft.bind("<Button-3>", b_arriba_izquierda)
+        self.but_upleft.grid(row=1, column=current_col, columnspan=1, padx=0, pady=0, sticky='nsew')
+        current_col += 1
+
+        self.but_upright = tix.Button(ventana, bitmap='@' + IMGDIR + 'upright.xbm', height=BUTTON_HEIGHT_PX, width=BUTTON_WIDTH_HALF, bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+        self.but_upright.bind("<Button-1>", b_arriba_derecha)
+        self.but_upright.bind("<Button-2>", b_arriba_derecha)
+        self.but_upright.bind("<Button-3>", b_arriba_derecha)
+        self.but_upright.grid(row=1, column=current_col, columnspan=1, padx=0, pady=0, sticky='nsew')
+        current_col += 1
+
+        self.but_downleft = tix.Button(ventana, bitmap='@' + IMGDIR + 'downleft.xbm', height=BUTTON_HEIGHT_PX, width=BUTTON_WIDTH_HALF, bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+        self.but_downleft.bind("<Button-1>", b_abajo_izquierda)
+        self.but_downleft.bind("<Button-2>", b_abajo_izquierda)
+        self.but_downleft.bind("<Button-3>", b_abajo_izquierda)
+        self.but_downleft.grid(row=1, column=current_col, columnspan=1, padx=0, pady=0, sticky='nsew')
+        current_col += 1
+
+        self.but_downright = tix.Button(ventana, bitmap='@' + IMGDIR + 'downright.xbm', height=BUTTON_HEIGHT_PX, width=BUTTON_WIDTH_HALF, bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+        self.but_downright.bind("<Button-1>", b_abajo_derecha)
+        self.but_downright.bind("<Button-2>", b_abajo_derecha)
+        self.but_downright.bind("<Button-3>", b_abajo_derecha)
+        self.but_downright.grid(row=1, column=current_col, columnspan=1, padx=0, pady=0, sticky='nsew')
+        current_col += 1
+
+        # FICTICIO
+        self.but_fictio = self.create_toggle_button(ventana, {'text': 'FICTICIO', 'height': BUTTON_HEIGHT, 'font': SMALL_FONT}, None)
+        self.but_fictio.grid(row=1, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # CANCELAR FICTICIO
+        self.but_cancelar_ficticio = self.create_toggle_button(ventana, {'text': 'CANCELAR\nFICTICIO', 'height': BUTTON_HEIGHT, 'font': SMALL_FONT}, None)
+        self.but_cancelar_ficticio.grid(row=1, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # RAC
+        self.but_rac = self.create_toggle_button(ventana, {'text': 'RAC', 'height': BUTTON_HEIGHT}, None)
+        self.but_rac.grid(row=1, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # Espacio negro medio (1 col)
+        relleno_f2_3 = tix.Frame(ventana, height=BUTTON_HEIGHT_PX, bg='black')
+        relleno_f2_3.grid(row=1, column=current_col, columnspan=1, padx=0, pady=0, sticky='nsew')
+        current_col += 1
+
+        # MENU TABS
+        self.but_ver_tabs = tix.Button(ventana, text='MENU\nTABS', height=BUTTON_HEIGHT, font=SMALL_FONT)
+        self.wrap_button_with_toggle(self.but_ver_tabs)
+        self.but_ver_tabs.grid(row=1, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+        self.but_ver_tabs['command'] = tabs_buttons
+
+        # VGPV
+        self.but_vgpv = self.create_toggle_button(ventana, {'text': 'VGPV', 'height': BUTTON_HEIGHT}, None)
+        self.but_vgpv.grid(row=1, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # PVs
+        self.but_pvs = self.create_toggle_button(ventana, {'text': 'PVs', 'height': BUTTON_HEIGHT}, None)
+        self.but_pvs.grid(row=1, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # T (mitad)
+        self.but_t = self.create_toggle_button(ventana, {'text': 'T', 'height': BUTTON_HEIGHT}, None)
+        self.but_t.grid(row=1, column=current_col, columnspan=1, padx=0, pady=0, sticky='nsew')
+        current_col += 1
+
+        # M (tamano etiquetas - popup)
+        def label_size_popup(event=None):
+            """Muestra menu popup con tamanos de etiqueta disponibles"""
+            menu = tix.Menu(self.but_m, tearoff=0, bg='#534d4d', fg='white')
+            for size in range(LABEL_MIN_FONT_SIZE, LABEL_MAX_FONT_SIZE + 1):
+                menu.add_command(
+                    label=str(size),
+                    command=lambda s=size: set_label_size(s)
+                )
+            try:
+                menu.tk_popup(event.x_root, event.y_root)
+            finally:
+                menu.grab_release()
+
+        def set_label_size(size):
+            """Aplica el tamano de etiqueta seleccionado"""
+            master.label_font_size = size
+            for vt in master.tracks:
+                vt.l_font_size = size
+            master.label_font.configure(size=size)
+
+        self.but_m = tix.Button(ventana, text='M', height=BUTTON_HEIGHT, font=BUTTON_FONT, bg=self.NORMAL_BG, fg=self.NORMAL_FG)
+        self.but_m.bind("<Button-1>", label_size_popup)
+        self.but_m.grid(row=1, column=current_col, columnspan=1, padx=0, pady=0, sticky='nsew')
+        current_col += 1
+
+        # H (control desplegable)
+        timpo_en_horas = tix.Control(ventana, label="H", min=1, max=24, integer=1, height=BUTTON_HEIGHT, command=None)
+        timpo_en_horas.grid(row=1, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # V (control velocidad desplegable)
+        cnt_vect_vel = tix.Control(ventana, label="V", min=0, max=5, integer=1, height=BUTTON_HEIGHT, command=cambia_vect_vel,
+                                   variable=self.speed_vector_var)
+        cnt_vect_vel.grid(row=1, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # Espacio negro medio (1 col)
+        relleno_f2_4 = tix.Frame(ventana, height=BUTTON_HEIGHT_PX, bg='black')
+        relleno_f2_4.grid(row=1, column=current_col, columnspan=1, padx=0, pady=0, sticky='nsew')
+        current_col += 1
+
+        # BORRAR LADs
+        self.but_quitar_lads = self.create_toggle_button(ventana, {'text': 'BORRAR\nLADs', 'fg': 'red', 'height': BUTTON_HEIGHT, 'font': SMALL_FONT}, self.master.delete_lads)
+        self.but_quitar_lads.grid(row=1, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # OJEO
+        self.but_ojeo = self.create_toggle_button(ventana, {'text': 'OJEO', 'height': BUTTON_HEIGHT}, None)
+        self.but_ojeo.grid(row=1, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        """===== FILA 3 (Arriba - row 0) ====="""
+        current_col = 0
+
+        # SILENCIAR ALERTA
+        self.but_silenciar_alerta = self.create_toggle_button(ventana, {'text': 'SILENCIAR\nALERTA', 'height': BUTTON_HEIGHT, 'font': SMALL_FONT}, None)
+        self.but_silenciar_alerta.grid(row=0, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # Espacio negro medio (1 col)
+        relleno_f3_1 = tix.Frame(ventana, height=BUTTON_HEIGHT_PX, bg='black')
+        relleno_f3_1.grid(row=0, column=current_col, columnspan=1, padx=0, pady=0, sticky='nsew')
+        current_col += 1
+
+        # CORR
+        self.but_corr = self.create_toggle_button(ventana, {'text': 'CORR', 'height': BUTTON_HEIGHT}, None)
+        self.but_corr.grid(row=0, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # NO CORR
+        self.but_no_corr = self.create_toggle_button(ventana, {'text': 'NO CORR', 'height': BUTTON_HEIGHT}, None)
+        self.but_no_corr.grid(row=0, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # Espacio negro medio (2 cols)
+        relleno_f3_2 = tix.Frame(ventana, height=BUTTON_HEIGHT_PX, bg='black')
+        relleno_f3_2.grid(row=0, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # LIN 2 (mitad)
+        def toggle_lin2():
+            val = not master.l2_onoff_var.get()
+            master.l2_onoff_var.set(val)
+            for vt in master.tracks:
+                vt.line_onoff[2] = val
+            master.redraw()
+
+        self.but_lin2 = self.create_toggle_button(ventana, {'text': 'LIN 2', 'height': BUTTON_HEIGHT, 'font': SMALL_FONT}, toggle_lin2)
+        self.but_lin2.grid(row=0, column=current_col, columnspan=1, padx=0, pady=0, sticky='nsew')
+        if master.l2_onoff_var.get():
+            self.but_lin2.toggle_state['active'] = True
+            self.but_lin2.configure(bg=self.ACTIVE_BG, fg=self.ACTIVE_FG)
+        current_col += 1
+
+        # LIN 3 (mitad)
+        def toggle_lin3():
+            val = not master.l3_onoff_var.get()
+            master.l3_onoff_var.set(val)
+            for vt in master.tracks:
+                vt.line_onoff[3] = val
+            master.redraw()
+
+        self.but_lin3 = self.create_toggle_button(ventana, {'text': 'LIN 3', 'height': BUTTON_HEIGHT, 'font': SMALL_FONT}, toggle_lin3)
+        self.but_lin3.grid(row=0, column=current_col, columnspan=1, padx=0, pady=0, sticky='nsew')
+        if master.l3_onoff_var.get():
+            self.but_lin3.toggle_state['active'] = True
+            self.but_lin3.configure(bg=self.ACTIVE_BG, fg=self.ACTIVE_FG)
+        current_col += 1
+
+        # LIN 4 (mitad)
+        def toggle_lin4():
+            val = not master.l4_onoff_var.get()
+            master.l4_onoff_var.set(val)
+            for vt in master.tracks:
+                vt.line_onoff[4] = val
+            master.redraw()
+
+        self.but_lin4 = self.create_toggle_button(ventana, {'text': 'LIN 4', 'height': BUTTON_HEIGHT, 'font': SMALL_FONT}, toggle_lin4)
+        self.but_lin4.grid(row=0, column=current_col, columnspan=1, padx=0, pady=0, sticky='nsew')
+        if master.l4_onoff_var.get():
+            self.but_lin4.toggle_state['active'] = True
+            self.but_lin4.configure(bg=self.ACTIVE_BG, fg=self.ACTIVE_FG)
+        current_col += 1
+
+        # METEO
+        self.but_meteo = self.create_toggle_button(ventana, {'text': 'METEO', 'height': BUTTON_HEIGHT}, None)
+        self.but_meteo.grid(row=0, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # PRUM (TODO: confirmar nombre real del boton - podria ser PRIM)
+        self.but_prum = self.create_toggle_button(ventana, {'text': 'PRUM', 'height': BUTTON_HEIGHT}, None)
+        self.but_prum.grid(row=0, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # PLOTS SSR (nuevo)
+        self.but_plots_ssr = self.create_toggle_button(ventana, {'text': 'PLOTS\nSSR', 'height': BUTTON_HEIGHT, 'font': SMALL_FONT}, None)
+        self.but_plots_ssr.grid(row=0, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # Espacio negro medio (1 col)
+        relleno_f3_3 = tix.Frame(ventana, height=BUTTON_HEIGHT_PX, bg='black')
+        relleno_f3_3.grid(row=0, column=current_col, columnspan=1, padx=0, pady=0, sticky='nsew')
+        current_col += 1
+
+        # METAIS
+        self.but_metais = self.create_toggle_button(ventana, {'text': 'METAIS', 'height': BUTTON_HEIGHT}, None)
+        self.but_metais.grid(row=0, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # VAEROD
+        self.but_vaerod = self.create_toggle_button(ventana, {'text': 'VAEROD', 'height': BUTTON_HEIGHT, 'font': SMALL_FONT}, None)
+        self.but_vaerod.grid(row=0, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # VAUX
+        self.but_vaux = self.create_toggle_button(ventana, {'text': 'VAUX', 'height': BUTTON_HEIGHT}, None)
+        self.but_vaux.grid(row=0, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # Espacio negro medio (1 col)
+        relleno_f3_4 = tix.Frame(ventana, height=BUTTON_HEIGHT_PX, bg='black')
+        relleno_f3_4.grid(row=0, column=current_col, columnspan=1, padx=0, pady=0, sticky='nsew')
+        current_col += 1
+
+        # SEP
+        self.but_sep = self.create_toggle_button(ventana, {'text': 'SEP', 'height': BUTTON_HEIGHT}, toggle_sep)
+        self.but_sep.grid(row=0, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        if self.auto_sep.get():
+            self.but_sep.toggle_state['active'] = True
+            self.but_sep.configure(bg=self.ACTIVE_BG, fg=self.ACTIVE_FG)
+        current_col += 2
+
+        # RUTA
+        self.but_ruta = self.create_toggle_button(ventana, {'text': 'RUTA', 'height': BUTTON_HEIGHT}, None)
+        self.but_ruta.grid(row=0, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # DAT RUTA
+        self.but_dat_ruta = self.create_toggle_button(ventana, {'text': 'DAT\nRUTA', 'height': BUTTON_HEIGHT, 'font': SMALL_FONT}, None)
+        self.but_dat_ruta.grid(row=0, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # BORRAR RUTAS
+        self.but_quitar_fpr = self.create_toggle_button(ventana, {'text': 'BORRAR\nRUTAS', 'height': BUTTON_HEIGHT, 'font': SMALL_FONT}, self.master.delete_routes)
+        self.but_quitar_fpr.grid(row=0, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # GEO
+        self.but_geo = self.create_toggle_button(ventana, {'text': 'GEO', 'height': BUTTON_HEIGHT}, None)
+        self.but_geo.grid(row=0, column=current_col, columnspan=2, padx=0, pady=0, sticky='nsew')
+        current_col += 2
+
+        # USUARIO (doble tamaño)
+        self.but_usuario = self.create_toggle_button(ventana, {'text': 'USUARIO', 'height': BUTTON_HEIGHT}, None)
+        self.but_usuario.grid(row=0, column=current_col, columnspan=4, padx=0, pady=0, sticky='nsew')
+        current_col += 4
+
+        # Relleno negro final (solo si quedan columnas libres)
+        if current_col < NUM_COLUMNAS:
+            relleno_f3_final = tix.Frame(ventana, height=BUTTON_HEIGHT_PX, bg='black')
+            relleno_f3_final.grid(row=0, column=current_col, columnspan=(NUM_COLUMNAS - current_col), padx=0, pady=0, sticky='nsew')
+
+        # ===== Colocar toolbar en el canvas =====
+        self.toolbar_id = w.create_window(0, alto, width=ancho, window=ventana, anchor='sw')
+        ventana.update_idletasks()
+
     def redraw(self):
+        # Botonera extendida (4 filas, estilo SACTA) salvo que el escenario pida la
+        # simple de torre con 'botonera_ext' = 0 en la hoja 'Escenario'.
+        fir = getattr(self.master, 'fir', None)
+        if fir is not None and not fir.param('botonera_ext', True):
+            return self.redraw_torre()
+
         master = self.master
         w = master.c
         ancho = master.width

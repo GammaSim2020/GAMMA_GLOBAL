@@ -2,6 +2,303 @@
 
 ---
 
+## [2026-12-02] Correcciones de las instrucciones de trabajo — CLAUDE.md, docs/
+
+**Archivos:** `CLAUDE.md`; `docs/ANALISIS_UNIFICACION.md` (seccion 0); `docs/HERRAMIENTAS_EDICION.md`
+
+Tres cosas que las instrucciones daban por ciertas y ya no lo son, y que hacian perder tiempo o
+llevaban a comprobar peor de lo posible:
+
+1. **Si hay Python 2.7 en el equipo** (`C:\Python27\python.exe`, 2.7.14, con openpyxl 2.5.2). Los
+   documentos decian que no, y que la verificacion se hacia con la gramatica de `lib2to3` desde
+   python3. Con el interprete real se compila de verdad (`python -m py_compile`) y ademas se puede
+   cargar un escenario (`FIR.FIR(ruta_xlsx)`) y probar funciones sueltas sin arrancar el simulador,
+   que es como se han verificado los cambios de hoy. De paso: `check27.py` ya no funciona, porque
+   `lib2to3` desaparecio en Python 3.13 y el equipo tiene el 3.14.
+2. **git ya no es de solo lectura**: el repo es `github.com/GammaSim2020/GAMMA_GLOBAL`, rama `main`.
+   Commit cuando el usuario lo pida; nunca push por iniciativa propia.
+3. **GAMMA_GLOBAL es la unica version** desde hoy, y las otras tres (GAMMA, GAMMA_OSF_LEBL y
+   GAMMA_TWRAPS, que antes ni se mencionaba) son solo de consulta hasta que se vacien. El inventario
+   de lo que falta por traer esta en `docs/INVENTARIO_VERSIONES_2026-12-02.md`, con su seccion 9 como
+   estado de ejecucion.
+
+Nota de publicacion: `GAMMA.ini` esta en `.gitignore` (es estado local del puesto), asi que el
+`ver = 1.5.0` **no va en el commit**: hay que ponerlo a mano en el `GAMMA.ini` de la carpeta de red
+al publicar.
+
+---
+
+## [2026-12-02] Version 1.5.0 — GAMMA.ini
+
+**Archivo:** `GAMMA.ini` — `[Global] ver`
+
+De `1.0.0` a `1.5.0`, decidido por el usuario, para publicar en la carpeta de red de produccion.
+El instalador compara por **igualdad**, no por orden (`ver_num` quita los puntos: `1.5.0` -> 150),
+asi que cualquier cambio de valor dispara la actualizacion en los puestos, tambien hacia atras si
+hiciera falta volver a una version anterior.
+
+Recordatorio para la publicacion: el `GAMMA.ini` que manda es el de la carpeta de red
+(`\\nacl0400\INTERREGIONAL\GAMMA\08 GAMMA PRODUCCION\GAMMA_GLOBAL`). Desde el cambio del
+instalador, ese fichero ya no se copia al puesto: se leen sus claves de `[Global]` y se escribe
+`ver` en el ini local solo si la copia ha terminado sin fallos.
+
+---
+
+## [2026-12-02] Instalador con copia verificada — GAMMA_Start.py
+
+**Archivo:** `GAMMA_Start.py` — reescrito (198 -> 445 lineas)
+
+A6 del inventario del 02-12, y requisito para dejar GAMMA_GLOBAL como unica version en todos los
+puestos. Se fusiona la maquinaria de copia de `C:\GAMMA` / `C:\Versiones-OSF\GAMMA_TWRAPS`
+(426 lineas, noviembre) con lo que ya aportaba la Fase 5 aqui (carpeta local = la del script,
+`update_dir` / `update_dir_alt` leidos del ini, arranque sin red). Antes la copia era un
+`shutil.copy2` en bucle: si fallaba un fichero se anotaba en el log y **se arrancaba GAMMA igual**,
+con media version copiada.
+
+Lo que hace ahora:
+
+1. `build_file_list()` lista el arbol de red una vez, aplicando las exclusiones. Se anade `Edit/` a
+   las carpetas excluidas (ficheros exportados del puesto).
+2. `copy_one()` copia con **tres reintentos** y comprueba el tamanio en destino. Captura `Exception`
+   y no solo `OSError`, porque `copy2` lanza tambien `IOError`, `shutil.Error` y `WindowsError`.
+3. `verify_tree()` hace una segunda pasada sobre el destino: existe y mismo tamanio. Se compara por
+   tamanio y no por hash a proposito; un MD5 de miles de ficheros en red dispararia el tiempo.
+4. Un fallo no aborta el bucle: se acumulan todos y se muestran en la banda inferior de la ventana
+   de arranque, con salida por ESC, clic o autocierre a los 60 s (la ventana es `overrideredirect`
+   y no tiene aspa). **Con cualquier fallo no se escribe la version y no se arranca GAMMA.py.**
+5. Barra de progreso real sobre el degradado inferior, repintando solo al cambiar el entero del
+   porcentaje. El porcentaje va sobre ficheros copiados, no intentados: con fallos nunca llega a 100.
+6. `GAMMA.ini` deja de copiarse como un fichero mas. Si se copiara, una actualizacion a medias
+   dejaria escrita la version nueva y el puesto no volveria a intentarlo. Ahora, **solo tras una
+   copia completa**, `actualizar_ini_local()` trae las claves de `[Global]` del ini de red (las
+   carpetas de actualizacion entre ellas, para poder mover la carpeta de produccion sin visitar los
+   puestos), conserva las claves locales que no esten en el de red y escribe `ver` al final. La
+   version se escribe tal cual viene (`2.0.0`), no reconstruida a partir de un entero como hacia
+   `update_ini_parameter()` en las otras versiones, donde un `10.0.0` habria quedado como `1.0.00`.
+7. El log del arranque va a `log/GAMMA_Start.log` y no a `GAMMA.log`: ese lo abre `GAMMA.py` en modo
+   `'w'` al arrancar y se llevaria por delante el detalle de la actualizacion, que es justo lo que
+   hay que mirar cuando algo falla.
+
+Probado en caja de arena con Python 2.7.14 (arbol de red y puesto de mentira en el temporal, sin
+tocar ninguna instalacion): se excluyen `GAMMA.ini`, `gamma_settings.json`, `.pyc`, `log/` y `Edit/`;
+el `gamma_settings.json` del puesto queda intacto tras la copia; un destino no escribible se registra
+como fallo tras los reintentos y el progreso se queda por debajo del 100%; `verify_tree` detecta
+tanto un fichero que falta como uno con tamanio distinto; y el `GAMMA.ini` local acaba con
+`ver = 2.0.0` y las dos carpetas de red del servidor.
+
+Pendiente de probar en un puesto real: actualizacion completa desde la carpeta de red, arranque sin
+red (debe seguir arrancando la version local) y el aspecto de la ventana de error.
+
+---
+
+## [2026-12-02] La categoria de estela ignora el sufijo RECAT — Aircraft.py, OSF.py, RaElements.py
+
+**Archivos:** `lib/Aircraft.py` — `wake_cat()` (nueva), `app_profile_ias()`, `get_rot()`;
+`lib/osf/OSF.py` — color de estela de la ficha; `lib/RaElements.py` — color del campo estela de la etiqueta
+
+Decision del usuario: los signos `+` y `-` de las estelas RECAT son **solo de representacion**
+(etiqueta del radar y fichas de OSF). Para el avion y para cualquier comparacion de categoria,
+`L+` y `L-` son `L`. `BADA.py` guarda `wtc = data[0]`, es decir la estela entera con su signo, asi
+que cada sitio que comparaba con `'L'` o enumeraba variantes estaba incompleto:
+
+1. `wake_cat(wake)` nueva en `Aircraft.py`: devuelve la primera letra en mayuscula y tolera `None`.
+2. `get_rot()` daba 15 grados/s de giro a las ligeras solo con `self.wake == 'L'`: una `L+` giraba
+   como un avion de transporte. Ahora usa `wake_cat()`.
+3. `app_profile_ias()` pasa a usar tambien el helper (hacia la misma comprobacion a mano).
+4. OSF (cuatro comparaciones) y la etiqueta del radar (dos bloques) enumeraban `('H', 'H-', 'H+',
+   'J')` y `('L', 'L+')`: una `L-` se quedaba sin su color blanco y cualquier variante nueva
+   tambien. Ahora comparan la categoria.
+
+No se toca `UCS.py`, donde la estela se parte a proposito en letra y signo para pintarlos por
+separado en la etiqueta: ahi el sufijo si importa.
+
+`Aircraft.py`, `OSF.py`, `RaElements.py`, `FIR.py` y `UCS.py` compilan con Python 2.7.14, y
+`wake_cat` devuelve `L` para `L`, `L+` y `L-`, `M` para `M-`, `H` para `H+` y cadena vacia para
+`None`.
+
+---
+
+## [2026-12-02] Dos fallos de la version clasica: visibilidad de trazas y puntos sinteticos — UCS.py, FIR.py
+
+**Archivos:** `lib/UCS.py` — `update_track()`; `lib/FIR.py` — `TRANSFORM.synth_seq`, `TRANSFORM.findfix()`,
+`FIR.__init__()`, `FIR.procedures_function()`, `FIR.register_procedure_points()` (nueva),
+`FIR.GetPointCoordinates()`, `Add_fir()`
+
+A1 y A3 del inventario del 02-12. Los dos estaban arreglados en `C:\GAMMA` y no aqui.
+
+**1. Filtros de visibilidad (A1).** `f.lvl` puede ser `None` en un vuelo todavia sin nivel asignado y
+en Python 2 `None` compara menor que cualquier numero, asi que la traza se ocultaba por el filtro de
+cobertura radar inferior o por FALT sin haber entrado nunca en ellos. Se anade `lvl_ok` a los tres
+filtros de nivel. El mismo problema tenia el filtro por sector `min_alt_visible` (el de LEGR a 5000
+ft), que compara `vt.alt`: vale la cadena `'GND'` con el avion en tierra y `None` si aun no hay
+nivel. `'GND' < 50.` salia bien por accidente (ordenacion entre tipos de Python 2) pero `None < 50.`
+es True y escondia el avion; ahora se excluyen las dos de forma explicita.
+
+**2. Puntos sinteticos (A3).** Los puntos de un procedimiento que no coinciden con ningun fijo
+publicado reciben nombre sintetico. La numeracion empezaba en cero **en cada procedimiento**
+(`'p0'`, `'p1'`... y `'p1000'` en rodaje), de modo que puntos distintos de procedimientos distintos
+compartian nombre. Ahora el contador es unico en todo el escenario (`TRANSFORM.synth_seq`, de clase)
+y los nombres llevan prefijo: `P<n>` en el aire y `R<n>` en rodaje. Ademas sus coordenadas se guardan
+en `fir.proc_coords` (`register_procedure_points()`, llamada al construir SID, STAR, DEP y LND) y
+`GetPointCoordinates()` las consulta, que es lo que evita el `RuntimeError: Point %s not found` al
+insertar puntos en ruta. `proc_coords` va **aparte** de `coords` a proposito: RaDisplay pinta como
+fijos todo lo que hay en `coords` y el pseudopiloto lo usa para el snap del raton. `Add_fir()` lo
+une como el resto de diccionarios, que es donde mas duele la colision de nombres.
+
+`findfix()` pierde el parametro `i` (el contador local que ya no se usa); se han actualizado las
+cuatro llamadas de SID, STAR, DEP y LND. No hay mas llamantes en el resto del arbol.
+
+Comprobado con Python 2.7.14 cargando `C:\03 ESCENARIOS\DRNA_CN\LECG\ESCENARIO VIGENTE\LEST.xlsx`:
+1.943 puntos sinteticos, **ningun nombre repetido**, y los puntos de todos los SID, STAR, DEP y LND
+del escenario resuelven por nombre (antes colisionaban desde el segundo procedimiento).
+
+Pendiente de probar en el simulador: un vuelo recien cargado sin nivel no debe desaparecer del radar;
+LEGR debe seguir ocultando por debajo de 5000 ft sin esconder el trafico en tierra; e insertar en
+ruta un punto de un procedimiento tiene que funcionar en un escenario con varios FIR unidos.
+
+---
+
+## [2026-12-02] Perfil de velocidad en aproximacion por escenario — FIR.py, Aircraft.py
+
+**Archivos:** `lib/FIR.py` — `ESCENARIO.__init__()`, `FIR.__init__()`;
+`lib/Aircraft.py` — `app_profile_ias()` (nueva), `v()`, bloque de interceptacion del LLZ en `get_hdg_obj()`
+
+Portado de `C:\Versiones-OSF\GAMMA_TWRAPS` (A2 del inventario del 02-12). El Excel vigente de LEST
+ya traia las filas `vel_APP` (160 / 100) y `vel_1MN` (120 / 70) y GAMMA_GLOBAL las ignoraba: el avion
+seguia las tablas BADA, que a los niveles de un circuito de aerodromo dan saltos de velocidad
+irreales, y ademas se forzaba una reduccion a `perf.app_tas` al interceptar el localizador.
+
+1. `ESCENARIO` lee `vel_APP` y `vel_1MN` con sus **dos columnas** (B = estelas M/H/J, C = estela L y
+   helicopteros) y deja `fir.vel_app`, `fir.vel_app_l`, `fir.vel_1mn`, `fir.vel_1mn_l`. Valor por
+   defecto 0 = sin perfil, de modo que el escenario que no las declare se comporta como antes. La
+   clave se compara en minusculas porque en las hojas conviven `vel_APP` y `vel_app`.
+2. `app_profile_ias()` devuelve `vel_APP` mientras el vuelo esta en aproximacion y `vel_1MN` dentro
+   de la ultima milla al umbral (`APP_1MN_DIST`), pero solo con el localizador ya capturado: antes de
+   eso `dist_thr` puede traer el valor de una aproximacion anterior, por ejemplo tras una frustrada.
+   La estela se mira por su **primera letra**, porque con RECAT `BADA.wtc` vale `M-`, `H+`...
+3. `v()` usa el perfil solo en velocidad estandar: cualquier velocidad ordenada pone `std_speed` a
+   False y sale antes, asi que el mando del puesto sigue mandando.
+4. La reduccion forzada a `app_tas` al interceptar el LLZ se salta cuando el escenario define perfil.
+   Los escenarios sin perfil conservan el comportamiento actual de GAMMA_GLOBAL (reduccion solo con
+   LLZ interceptado, a menos de 10 NM y si el ATC no ha fijado velocidad).
+
+Comprobado con el interprete real (Python 2.7.14) cargando
+`C:\03 ESCENARIOS\DRNA_CN\LECG\ESCENARIO VIGENTE\LEST.xlsx`: lee 160/100 y 120/70, y el perfil
+devuelve 160 en aproximacion, 120 dentro de la milla, y 100 / 70 para estela L.
+
+Pendiente de probar en el simulador: una llegada IFR a LEST debe estabilizar en 160 kt en
+aproximacion y bajar a 120 kt en la ultima milla; una orden de velocidad del pseudopiloto debe
+prevalecer sobre el perfil.
+
+Anotado tambien en `PARAMETROS_ESCENARIO.md` (seccion 1.4) y en `MODIFICACIONES_EXCEL.md` (fila 11).
+
+---
+
+## [2026-12-02] Botonera del controlador configurable por escenario — UCS.py, FIR.py
+
+**Archivos:** `lib/UCS.py` — `ventana_auxiliar.redraw()` (bifurcacion), `ventana_auxiliar.redraw_torre()` (nuevo);
+`lib/FIR.py` — `_PARAM_BOOL`, `_default_params()`
+
+Las dos versiones habian evolucionado con botoneras distintas y no compatibles: GAMMA_GLOBAL y
+GAMMA_OSF_LEBL montan la extendida de cuatro filas (estilo SACTA) y la version clasica `C:\GAMMA`
+una simple de torre de tres filas (BRILLOS, VAEROD, OJEO, PRUM, PVs, LIN 2/3/4, EXP+/EXP-, popup de
+tamano de etiqueta, flechas diagonales para mover etiquetas y seleccion de orientacion). Como la
+version unificada tiene que servir a los dos tipos de puesto, se trae la simple y se elige por
+escenario en vez de descartar una de las dos.
+
+1. `redraw_torre()` es el `redraw()` de `C:\GAMMA` portado tal cual a `ventana_auxiliar`
+   (986 lineas). Se comprobo antes que no necesita nada de `self.master` que GAMMA_GLOBAL no tenga,
+   y que los widgets que solo crea la extendida (`but_uso_pistas`, `but_tamano_etiq`, ventanas de
+   mapas/pistas/tamano, `filterFGND`) o estan inicializados en `__init__` o se consultan con
+   `hasattr`, asi que la botonera simple no deja al resto del modulo sin atributos.
+2. `redraw()` decide al entrar: con `botonera_ext` falso delega en `redraw_torre()`.
+3. Parametro nuevo `botonera_ext` (Si/No), por defecto **Si**: GAMMA_GLOBAL montaba la extendida en
+   todos los escenarios y asi ningun Excel cambia de comportamiento. Los escenarios que hoy se
+   ejercitan con la version clasica deben anadir `botonera_ext` | `0`; queda anotado en
+   `MODIFICACIONES_EXCEL.md` (fila 10) a la espera de saber cuales son.
+
+Los tres comentarios del bloque original que traian la 'n~' en UTF-8 dentro de un fichero declarado
+iso8859-15 se han pasado a iso8859-15. `UCS.py` y `FIR.py` compilan con Python 2.7.14.
+
+Pendiente de probar en el simulador con `C:\03 ESCENARIOS\DRNA_CN\LECG\ESCENARIO VIGENTE\LEST.xlsx`:
+arrancar sin tocar el Excel (debe salir la botonera de cuatro filas) y con la fila
+`botonera_ext` | `0` (debe salir la de tres filas, y hay que recorrer sus botones).
+
+---
+
+## [2026-12-02] Inventario de las cuatro versiones para la unificacion final — docs/
+
+**Archivo:** `docs/INVENTARIO_VERSIONES_2026-12-02.md` (nuevo)
+
+Decidido que GAMMA_GLOBAL sea la unica version, hacia falta un inventario completo de lo que
+existe en los otros tres arboles (`C:\GAMMA`, `C:\Versiones-OSF\GAMMA_OSF_LEBL`,
+`C:\Versiones-OSF\GAMMA_TWRAPS`) y no esta aqui. Amplia la revision del 27-11, que solo cubria
+la deuda con `C:\GAMMA`. No toca codigo.
+
+Metodo: cuatro barridos automaticos (inventario de ficheros, simbolos ausentes, literales de
+cadena ausentes normalizando acentos, y parecido de los cuerpos de las funciones homonimas),
+con sus limites escritos en el propio documento.
+
+Conclusiones que conviene no perder:
+
+1. La tabla de despacho de `GTA` de GAMMA_GLOBAL (81 comandos) es **superconjunto** de las tres:
+   no falta ninguna orden de simulacion, lo que falta es comportamiento dentro de ellas.
+2. Faltan 12 elementos con entidad propia, dos de ellos fallos vivos: los filtros de visibilidad
+   de la UCS sin guarda de `f.lvl is None` y los puntos sinteticos sin `proc_coords`.
+3. Siete son nuevos respecto a la revision del 27-11 y vienen de TWRAPS y LEBL: `hacc_hist`,
+   accesores del display principal, teclados de ficha, carreteo/remolque, CRU en el pseudopiloto,
+   robustez de espera/pasada baja y ejercicio sin fila `Inicio`.
+4. Cuatro puntos necesitan decision del usuario antes de tocar codigo: botonera de torre simple
+   frente a SACTA, refactor de mensajes del servidor, documentacion de LEBL y verificacion del
+   perfil de posicion de TWRAPS.
+5. El equipo si tiene Python 2.7 (`C:\Python27\python.exe`, 2.7.14): `HERRAMIENTAS_EDICION.md`
+   dice lo contrario y hay que corregirlo.
+
+---
+
+## [2026-11-27] Revisión de estado de la unificación — docs/
+
+**Archivos:** `docs/REVISION_ESTADO_2026-11-27.md` (nuevo), `docs/REVISION_ESTADO_2026-11-27.docx` (nuevo)
+
+Revisión de situación de la versión unificada a petición del usuario, en Word para poder
+pasarla a terceros, con el markdown fuente al lado para que quede versionado y se pueda
+regenerar. No toca código.
+
+Contenido: salud del árbol (compilación con Python 2.7.14 de los 25 módulos, 0 errores;
+análisis del último `GAMMA.log`), estado fase a fase, **deuda pendiente con `C:\GAMMA`**
+(cuatro arreglos de fallos reales y el instalador que están allí y no aquí), qué falta por
+probar, plan de pruebas en 8 pasos por orden de riesgo, y la relación completa de
+parámetros de escenario incluidas las claves clásicas que `PARAMETROS_ESCENARIO.md` no
+recoge por ser anteriores a la unificación.
+
+Hallazgos que conviene no perder de vista:
+
+1. **`C:\GAMMA` ha divergido**: faltan aquí los filtros de visibilidad de la UCS (`lvl_ok`,
+   20-11), el perfil de velocidad en aproximación (`vel_APP`/`vel_1MN`, 5-11), los puntos
+   sintéticos con numeración única `P<n>`/`R<n>` y `proc_coords` (18-10; aquí `findfix()`
+   conserva la firma antigua) y el relleno del mapa de sector (3-11). `GAMMA_Start.py` de
+   `C:\GAMMA` también va por delante (426 líneas frente a 198).
+2. **`bada.txt` y `Modelos_avo.txt` sí están sincronizados** (md5 idéntico al de `C:\GAMMA`,
+   20-11): las estelas RECAT-EU y `Velocidad_aprox` a Vref+5 ya están aquí aunque no se
+   anotaron en su día.
+3. **`auto_map`, `auto_map_alt` y `app_max_rod`** (entrada del 30-10) no están documentadas
+   en `docs/PARAMETROS_ESCENARIO.md`.
+4. La sección de estado de `docs/ANALISIS_UNIFICACION.md` sigue congelada el 2026-10-05.
+
+El `.docx` se genera sin dependencias (no hay pandoc ni python-docx en el equipo): un script
+de usar y tirar compone el OOXML y lo empaqueta con `zipfile`. Si hay que regenerarlo tras
+editar el `.md`, pedirlo y se rehace.
+
+---
+
+## [2026-11-26] Documentación de la unificación en el repositorio — CLAUDE.md, docs/
+
+**Archivos:** `CLAUDE.md` — sección *Unification work*; `docs/HERRAMIENTAS_EDICION.md` (nuevo); `docs/ANALISIS_UNIFICACION.md` — rutas
+
+El trabajo se lleva ahora desde PyCharm con la carpeta `C:\GAMMA_GLOBAL`, así que la documentación que estaba en el Proyecto de Claude pasa a vivir en `docs/` (fuente única) y `CLAUDE.md` la enlaza para que cada sesión la lea. Se actualizan las rutas antiguas `C:\GAMMA_OSF_U`. Sin cambios de código.
+
+---
+
 ## [2026-11-24] Fuera los ficheros de interfaz que ya no se usan (jsonOSF.json, flightstrips.txt) — GTA.py, RaDisplay.py, UCS.py, Editor.py
 
 **Archivos:** `lib/GTA.py` — `write_json_file()`, `jsonDefault()`, `update_clients()`;

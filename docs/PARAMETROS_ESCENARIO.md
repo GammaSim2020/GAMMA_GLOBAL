@@ -32,6 +32,7 @@ Mismo formato que `taxi_ias` o `zonasOSF`: **columna A = clave**, columna B = va
 | `orientaciones` | Lista | Orientaciones del botón GEOSTANDAR | `FIELD,NORTH,EAST,SOUTH,WEST` en LEMD; `NORTH,FIELD` en el resto |
 | `min_alt_visible` | Por sector (B = sector, C = cientos de pies) | Oculta los tracks por debajo de esa altitud en esa posición | LEGR → 50 |
 | `osf_lcl_por_sector` | Sí/No | Una ventana OSF por cada sector LCL | Sí en LEPA |
+| `botonera_ext` | Sí/No | Botonera del puesto de controlador: **extendida** de cuatro filas (estilo SACTA, la de GAMMA_GLOBAL y LEBL) o **simple de torre** de tres filas (la de la versión clásica `C:\GAMMA`, con BRILLOS, VAEROD, OJEO, PRUM, PVs, LIN 2/3/4, EXP+/EXP−, tamaño de etiqueta y flechas diagonales) | Sí (extendida) |
 
 ### 1.2 Pseudopiloto
 
@@ -56,6 +57,11 @@ Mismo formato que `taxi_ias` o `zonasOSF`: **columna A = clave**, columna B = va
 |---|---|---|---|
 | `decel_aterrizaje` | Por aeródromo (C = kt/s) | Frenada en el aterrizaje por encima de 50 kt | `*` 7, LESO 8, LEBL 4 |
 | `acel_despegue` | Por aeródromo (C = kt/s) | Aceleración en la carrera de despegue | `*` 5, GEML 9, LESO 8 |
+
+| `vel_APP` | Dos columnas (B = estelas M/H/J, C = estela L y helicópteros) | IAS a la que tiende el avión mientras está en aproximación autorizada. Sustituye a las tablas BADA, que en circuito de aeródromo dan saltos irreales. `0` o fila ausente = sin perfil | 0 (sin perfil) |
+| `vel_1MN` | Dos columnas (igual que `vel_APP`) | IAS dentro de la última milla al umbral, una vez interceptado el localizador | 0 (sin perfil) |
+
+El perfil solo actúa en **velocidad estándar**: cualquier velocidad ordenada por el pseudopiloto o por el controlador manda sobre él. Con perfil definido tampoco se fuerza ya la reducción a `app_tas` al interceptar el localizador. Si solo se rellena `vel_APP`, el avión mantiene esa velocidad hasta el umbral.
 
 (Velocidades de rodaje: `ifr_taxi_ias`/`taxi_ias`, `vfr_taxi_ias`, `ret_ias`, ya existentes.)
 

@@ -1857,16 +1857,18 @@ class OSF(object):
             ads = local_ads.get(sector, set())
             if getattr(f, "adep", None) in ads:
                 wake_color = self.color_dep_noasum if (self.bahia_type != "CLR") else self.color_dep_asum
-                if f.wake in ('H', 'H-', 'H+', 'J'):
+                # Los sufijos RECAT no cuentan para la categoria (ver Aircraft.wake_cat):
+                # antes 'L-' se quedaba sin color por no estar en la lista.
+                if Aircraft.wake_cat(f.wake) in ('H', 'J'):
                     wake_color = 'yellow'
-                elif f.wake in ('L', 'L+'):
+                elif Aircraft.wake_cat(f.wake) == 'L':
                     wake_color = 'white'
                 break
             elif getattr(f, "ades", None) in ads:
                 wake_color = self.color_des_noasum if (self.bahia_type != "CLR") else self.color_des_asum
-                if f.wake in ('H', 'H-', 'H+', 'J'):
+                if Aircraft.wake_cat(f.wake) in ('H', 'J'):
                     wake_color = 'yellow'
-                elif f.wake in ('L', 'L+'):
+                elif Aircraft.wake_cat(f.wake) == 'L':
                     wake_color = 'white'
                 break
 
