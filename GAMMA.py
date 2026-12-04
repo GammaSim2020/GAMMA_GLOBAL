@@ -1,3 +1,4 @@
+# -*- coding: iso8859-15 -*-
 import atexit
 import logging
 import datetime
@@ -81,17 +82,19 @@ try:
         import Tix as tix
         import Tkconstants
         import tkFileDialog as filedg
+        import tkMessageBox as msgbox
     elif sys.version_info.major==3:
         import tkinter.tix as tix
         from tkinter import constants
         import filedialog as filedg
+        from tkinter import messagebox as msgbox
     from Exercise import *
     from FIR import *
     import BADA  # To load aircraft types
     import ConfMgr
     from Pantalla import Editor
     conf = ConfMgr.GammaConfig()
-    from GTA import GTA
+    from GTA import GTA, ServerPortBusyError
     import Timeline
     from ExerciseGenerator import NewExercise, EditExercise
     import Timeline
@@ -140,6 +143,23 @@ def NewFile():
 
 def Launch():
     global gta
+    # Primero el servidor: si el puerto está ocupado hay otra sesión de GAMMA
+    # corriendo un ejercicio y no se puede arrancar otro. Se comprueba antes de
+    # pedir el fichero para no cargar nada en ese caso.
+    if 'gta' not in globals():
+        logging.debug("Creating GTA object")
+        try:
+            gta = GTA(conf)
+        except ServerPortBusyError as e:
+            logging.critical("Ejercicio no arrancado: %s", e)
+            msgbox.showerror(
+                u"GAMMA ya está en marcha",
+                u"No se puede arrancar el ejercicio: el puerto %s ya está ocupado.\n\n"
+                u"Ya hay una sesión de GAMMA ejecutando un ejercicio en este equipo. "
+                u"Ciérrela antes de lanzar otro." % str(conf.server_port),
+                parent=root)
+            return
+
 # Build a list of tuples for each file type the file dialog should display
     my_filetypes = [('all files', '.*'),('GAMMASIM Excel exercise files', '.XLSX'),
                     ('GAMMASIM plain text exercise files', '.eje')]
@@ -149,10 +169,9 @@ def Launch():
                                 title="Please select a file:",
                                 filetypes=my_filetypes)
     print(exc_file)
-    logging.debug("Creating GTA object")
-
-    if 'gta' not in globals():
-        gta = GTA(conf)
+    if not exc_file:
+        logging.info("Carga de ejercicio cancelada por el usuario")
+        return
     # logging.info("Loading scenario and exercise", exc_file)
     gta.load(exc_file)
     # logging.debug("Starting GTA thread")

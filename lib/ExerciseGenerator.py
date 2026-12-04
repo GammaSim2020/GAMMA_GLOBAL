@@ -1512,7 +1512,9 @@ class InterfaceCommElements(object):
             global gta
             logging.debug("Creating GTA object")
             if 'gta' not in globals():
-                gta = GTA.GTA(conf)
+                # Sin servidor TCP: este GTA solo calcula el Timeline, no debe
+                # ocupar el puerto ni impedir que se arranque un ejercicio
+                gta = GTA.GTA(conf, listen=False)
             logging.info("Loading scenario and exercise")
             gta.load(self.FileExercise)
             gta.confl(gta.flights)

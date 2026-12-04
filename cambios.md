@@ -2,6 +2,36 @@
 
 ---
 
+## [2026-12-04] No se puede arrancar un ejercicio si ya hay una sesion de GAMMA corriendo — GTA.py, GAMMA.py, ExerciseGenerator.py
+
+**Archivos:** `lib/GTA.py` — `ServerPortBusyError` (nueva), `GTA.__init__()`, `GTA.startTCP()`; `GAMMA.py` — `Launch()`, imports; `lib/ExerciseGenerator.py` — creacion del GTA del Timeline
+
+`startTCP()` capturaba el fallo de `reactor.listenTCP()`, escribia un `logging.critical` y
+devolvia el control como si nada. El programa seguia: cargaba el ejercicio, arrancaba el bucle de
+simulacion y aparentaba funcionar con normalidad, pero sin servidor TCP (ningun UCS ni
+pseudopiloto podia conectarse). El unico aviso quedaba enterrado en el log.
+
+1. **El fallo del puerto ya no se traga.** `startTCP()` sigue dejando el `logging.critical` de
+   siempre, pero ademas lanza `ServerPortBusyError`, que llega al que ha creado el GTA. Sin
+   servidor no hay ejercicio posible, asi que no tiene sentido continuar.
+2. **`Launch()` crea el GTA antes de pedir el fichero** y captura esa excepcion: muestra un
+   dialogo ("Ya hay una sesion de GAMMA ejecutando un ejercicio en este equipo") y sale sin cargar
+   nada. Se adelanta la creacion para no hacer elegir un ejercicio que luego no se va a abrir. De
+   paso, si se cancela el dialogo de fichero ahora se sale en vez de llamar a `gta.load('')`.
+3. **El GTA del Timeline no abre servidor** (`GTA(conf, listen=False)`). Solo se usa para calcular
+   conflictos, nunca sirve clientes; si abriera el puerto, abrir el Timeline bloquearia el arranque
+   de un ejercicio en el mismo proceso. Con `listen=False` no se ocupa el puerto ni se lanza la
+   excepcion.
+4. `GAMMA.py` pasa a declarar `# -*- coding: iso8859-15 -*-` (antes era ASCII puro) porque el texto
+   del dialogo lleva acentos; los literales del dialogo son `u"..."` para que Tk los pinte bien.
+
+La deteccion es por puerto (`conf.server_port`), de modo que vale tanto para otra instancia de
+GAMMA en el mismo equipo como para cualquier otro programa que lo tenga ocupado. Comprobado con
+Python 2.7 en los tres casos: puerto libre (arranca), puerto ocupado por otro proceso (excepcion) y
+`listen=False` (ni ocupa ni falla).
+
+---
+
 ## [2026-12-02] Correcciones de las instrucciones de trabajo — CLAUDE.md, docs/
 
 **Archivos:** `CLAUDE.md`; `docs/ANALISIS_UNIFICACION.md` (seccion 0); `docs/HERRAMIENTAS_EDICION.md`

@@ -59,10 +59,31 @@ CLEARANCE_SQUARED_DISTANCE = 35 * 35 * 0.000621371 * 0.000621371  # 35 meters in
 SIM_TIME_STEP = 1.0
 COMPUTATION_TIME_STEP = 1.0
 
+
+class ServerPortBusyError(Exception):
+    """El puerto del servidor ya esta ocupado.
+
+    Normalmente significa que hay otra sesion de GAMMA corriendo un
+    ejercicio en este equipo (o en otro programa que usa ese puerto).
+    Quien crea el GTA debe abortar la carga del ejercicio.
+    """
+
+    def __init__(self, port):
+        self.port = port
+        Exception.__init__(self,
+            u"El puerto %s esta ocupado: ya hay una sesion de GAMMA en marcha"
+            % str(port))
+
+
 class GTA:
-    def __init__(self, conf):
+    def __init__(self, conf, listen=True):
+        """listen=False crea el motor sin abrir el servidor TCP.
+
+        Se usa donde el GTA solo sirve para calcular (Timeline), de forma
+        que no ocupe el puerto ni impida arrancar un ejercicio real.
+        """
         self.conf = conf
-        self.startTCP()
+        self.startTCP(listen=listen)
         self.send_update_flights = True
 
         self._dispatch_table = {
@@ -504,17 +525,24 @@ class GTA:
 
         self.t = new_t
 
-    def startTCP(self, port=-1):
+    def startTCP(self, port=-1, listen=True):
         self.protocol_factory = GTA_Protocol_Factory(self)
         self.pseudopilots = []  # List of connected pseudopilot clients
         self.controllers  = []  # List of connected controller clients
+        self.listening_port = None
         if port == -1:
             port = self.conf.server_port
+        if not listen:
+            logging.info("GTA creado sin servidor TCP (no se ocupa el puerto "+str(port)+")")
+            return
         try:
             self.listening_port = reactor.listenTCP(port, self.protocol_factory)
-            logging.info("Servidor iniciado y esperando conexiones en el puerto "+str(port))
         except:
             logging.critical("No se ha podido iniciar el servidor. El puerto "+str(port)+" está ocupado. Verifique si ya hay un servidor corriendo y reinicie la aplicación", exc_info=True)
+            # Sin servidor no puede haber ejercicio: avisar a quien nos crea
+            # en vez de seguir cargando como si todo fuese bien
+            raise ServerPortBusyError(port)
+        logging.info("Servidor iniciado y esperando conexiones en el puerto "+str(port))
 
 
     def start(self, port=-1):
