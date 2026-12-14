@@ -1,0 +1,135 @@
+# ATC Performance Database (EUROCONTROL)
+# -----------------------------------------------------------------------------
+# Velocidades y regimenes por fase de vuelo tal y como se publican en la base de
+# datos de performance que se usa para formar a los controladores:
+#   https://learningzone.eurocontrol.int/ilp/customs/ATCPFDB/details.aspx?ICAO=XXXX
+#
+# A diferencia de bada.txt, que es un resumen de performance del avion, esta
+# tabla da el perfil que el controlador espera ver: IAS por tramo, MACH en
+# crucero, MCS (minimum clean speed, la minima que se le puede pedir en limpio)
+# y Vat (velocidad en umbral).
+#
+# Una seccion por tipo OACI. Los tipos que no aparezcan aqui siguen volando con
+# las tablas de BADA exactamente igual que antes.
+#
+# Unidades: IAS/MCS/Vat/V2 en kt, TAS en kt, ROC/ROD en ft/min, distancias en m,
+# techo en FL, alcance en NM.
+#
+# Tramos (los que usa la propia base de datos):
+#   initial_climb_*   del despegue a 5000 ft
+#   climb150_*        de 5000 ft a FL150
+#   climb240_*        de FL150 a FL240
+#   mach_climb*       de FL240 al nivel de crucero
+#   initial_descent_* del crucero a FL240
+#   descent_*         de FL240 a FL100
+#   approach_*        por debajo de FL100
+#   vat               velocidad en umbral (final establecido)
+#
+# [equivalences] asigna los datos de un tipo a otros tipos parecidos, igual que
+# la seccion del mismo nombre de Modelos_avo.txt.
+# -----------------------------------------------------------------------------
+
+[A20N]
+# Take-off
+v2 = 145
+takeoff_dist = 1951
+wtc = M
+recat = Upper Medium
+mtow = 79000
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 2200
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2000
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 1500
+# MACH climb
+mach_climb = 0.78
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 450
+cruise_mach = 0.78
+ceiling = 390
+range = 3500
+# Initial Descent (to FL240)
+initial_descent_mach = 0.78
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 3000
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 210
+# Landing
+vat = 135
+landing_dist = 1650
+apc = C
+
+[equivalences]
+# tipo_con_datos: tipos que usan esos datos
+A20N:A319,A320,B733,B738
+AT75:AT72,AT76
+P28A:PA28
+[AT75]
+# Take-off
+v2 = 110
+takeoff_dist = 1367
+wtc = M
+recat = Lower Medium
+mtow = 23000
+# Initial climb (to 5000ft)
+initial_climb_ias = 140
+initial_climb_roc = 1350
+# Climb (to FL150)
+climb150_ias = 210
+climb150_roc = 1000
+# Climb (to FL240)
+climb240_ias = 210
+climb240_roc = 800
+# Cruise
+cruise_tas = 280
+ceiling = 250
+range = 825
+# Descent (to FL100)
+descent_ias = 275
+descent_rod = 1500
+# Approach
+approach_ias = 200
+approach_rod = 1500
+mcs = 175
+# Landing
+vat = 120
+landing_dist = 1100
+apc = B
+[P28A]
+# Take-off
+v2 = 65
+takeoff_dist = 300
+wtc = L
+recat = Light
+mtow = 1100
+# Initial climb (to 5000ft)
+initial_climb_ias = 80
+initial_climb_roc = 700
+# Climb (to FL150)
+climb150_ias = 0
+# Climb (to FL240)
+climb240_ias = 0
+# Cruise
+cruise_tas = 110
+ceiling = 120
+range = 500
+# Descent (to FL100)
+descent_ias = 110
+descent_rod = 500
+# Approach
+approach_ias = 110
+approach_rod = 500
+mcs = 60
+# Landing
+vat = 65
+landing_dist = 300
+apc = A

@@ -36,6 +36,25 @@ import TLPV  # This is used as an optimization in set_route. Could be removed
 import FIR
 
 RWY_IAS = 50.
+
+# Motivo de la velocidad objetivo, para la etiqueta del pseudopiloto. Los de
+# los tramos de la PFDB (CLB, CRZ, DES, APP, MCH) los pone BADA.ATCPerformance.
+IAS_WHY_PP = 'PP'      # velocidad ordenada por el controlador o el pseudopiloto
+IAS_WHY_EXE = 'EXE'    # velocidad de un punto de la ruta del ejercicio
+IAS_WHY_BADA = 'BADA'  # tablas de BADA: el tipo no tiene datos PFDB
+IAS_WHY_MCS = 'MCS'    # minima limpia
+IAS_WHY_LIM = 'LIM'    # tope de velocidad a baja cota (250 kt bajo FL100)
+IAS_WHY_ESC = 'ESC'    # perfil de aproximacion del escenario ('vel_APP')
+
+# De donde sale el rate de ascenso/descenso, para la etiqueta del pseudopiloto
+RATE_WHY_STD = 'STD'   # Lo pone el modelo
+RATE_WHY_PP = 'PP'     # Lo ha ordenado el pseudopiloto
+RATE_WHY_GP = 'GP'     # Lo manda la senda de planeo (Glide Path)
+IAS_WHY_VAT = 'VAT'    # velocidad de umbral
+IAS_WHY_V2 = 'V2'      # despegue
+IAS_WHY_RWY = 'RWY'    # rodadura tras tomar
+IAS_WHY_TAX = 'TAX'    # rodaje
+IAS_WHY_STOP = 'STOP'  # parado
 # Constants
 CALLSIGN_FILE = "Callsigns.txt"
 LEFT = "LEFT"
@@ -131,17 +150,6 @@ OSF_BACKPARKSEQ = [ABORT, TAXIREQ, TAXIING_OUT, TERMINATED]
 LDGANOT = "LGA"
 DEPANOT = "DPA"
 HELI_WVC = ['*L', '*M']
-APP_1MN_DIST = 1.0  # NM al umbral a partir de los cuales se aplica 'vel_1MN'
-
-
-def wake_cat(wake):
-    """Categoria de estela sin el sufijo RECAT.
-
-    BADA guarda la estela tal cual viene ('L+', 'M-', 'H+'...). Los signos son solo
-    de representacion (etiqueta del radar y fichas de OSF): para el comportamiento
-    del avion y para cualquier comparacion de categoria, 'L+' y 'L-' son 'L'.
-    """
-    return str(wake or '')[:1].upper()
 
 a = BADA.Atmosphere()
 tas_from_cas = a.get_tas_from_cas
@@ -165,6 +173,23 @@ def _ad_param(key, ad, default):
         return float(d.get(ad, d.get('*', default)))
     except:
         return default
+
+
+def _param(key, default):
+    """Parametro de escenario; el valor por defecto si aun no hay FIR cargado."""
+    try:
+        v = fir.param(key, default)
+        return default if v is None else v
+    except:
+        return default
+
+
+def _is_arrival(self):
+    """True si el avion viene a aterrizar en un aerodromo del escenario."""
+    try:
+        return bool(fir.AdHasIfrRwys(self.ades))
+    except:
+        return False
 
 
 # GTA.py sets fir as a module global
@@ -198,64 +223,322 @@ def get_radio_callsign(cs):
     return rc
 
 
-def app_profile_ias(self):
-    """Devuelve la IAS objetivo del perfil de aproximacion del escenario
+def wake_cat(wake):
+    """Categoria de estela sin el sufijo RECAT.
 
-    Es 'vel_APP' desde que el avion entra en aproximacion y 'vel_1MN' una vez
-    dentro de la ultima milla al umbral, segun la categoria de estela (la L y los
-    helicopteros por un lado y M/H/J por otro). Devuelve None si no hay datos de
-    escenario o si el escenario no define estos parametros.
+    BADA guarda la estela tal cual viene ('L+', 'M-', 'H+'...). Los signos son solo
+    de representacion (etiqueta del radar y fichas de OSF): para el comportamiento
+    del avion y para cualquier comparacion de categoria, 'L+' y 'L-' son 'L'.
+
+    Portada de GammaSim2020/GAMMA_GLOBAL (commit 4d63ea3).
+    """
+    return str(wake or '')[:1].upper()
+
+
+def _dif_angular(a, b):
+    """Diferencia a-b en grados, normalizada a (-180, 180]."""
+    d = (a - b) % 360.
+    if d > 180.:
+        d -= 360.
+    return d
+
+
+def en_final(self):
+    """True si al avion ya se le puede aplicar el perfil de velocidad de final.
+
+    Antes bastaba 'esta_en_llz', pero ese no se enciende hasta que el avion
+    esta a menos de 0.8 NM del EJE: con un interceptador de 30 grados eso no
+    pasa hasta la milla 5, y la reduccion a Vat llegaba tarde. Ademas la rama
+    que lo enciende solo corre si el siguiente punto de la ruta ya es '_LLZ'.
+
+    Asi que basta con que la aproximacion este autorizada y el avion vaya en
+    la direccion del LLZ. La distancia no se mira aqui: la pone
+    pfdb_final_ias con 'pfdb_vat_dist', para que el limite viva en un solo
+    sitio.
+    """
+    if getattr(self, 'esta_en_llz', False):
+        return True          # Establecido: como hasta ahora
+    if not getattr(self, 'app_auth', False):
+        return False
+    try:
+        [xy_llz, rdl, dist_ayuda, pdte_ayuda, alt_pista] = self.llz
+        # Alineado: el rumbo, dentro de la tolerancia del curso final
+        if abs(_dif_angular(self.hdg, rdl)) > _param('final_tol_rumbo', 45.):
+            return False
+        # Y por delante del umbral. Sin esto, uno que ya ha pasado de largo
+        # (una frustrada, por ejemplo) seguiria tratandose como en final.
+        # Mismo convenio que la interceptacion: rdl+180 apunta de la
+        # radioayuda hacia el lado por el que se entra.
+        rdl_trafico = rp(r(self.pos, xy_llz))[1]
+        return abs(_dif_angular((rdl + 180.) % 360., rdl_trafico)) <= 90.
+    except:
+        return False
+
+
+APP_1MN_DIST = 1.0  # NM al umbral a partir de los cuales se aplica 'vel_1MN'
+
+
+def escenario_final_ias(self):
+    """IAS del perfil de aproximacion del escenario ('vel_APP' / 'vel_1MN').
+
+    Portado de GammaSim2020/GAMMA_GLOBAL (commit 4d63ea3), pero con una
+    diferencia importante: alli el perfil se consultaba desde v() con sus
+    propias condiciones ('to_do == app' y 'app_auth'). Aqui los VALORES son
+    los del escenario y las PUERTAS son las de este perfil: en_final() y
+    dist_umbral(), sin depender de la autorizacion. Asi un escenario con
+    perfil se comporta igual que uno con ficha PFDB, y se conserva lo medido
+    en la seccion 11 del parche de velocidades (autorizar a un AT76 nivelado
+    a FL030 lo aceleraba de 162 a 198 kt).
+
+    Dos velocidades, por categoria de estela: los ligeros y los helicopteros
+    por un lado, M/H/J por otro. Devuelve (None, None) si el escenario no
+    define el perfil, que es lo normal: 'vel_APP' vale 0 por defecto.
     """
     if fir is None:
-        return None
-    ligera = wake_cat(self.wake) == 'L' or self.wake_hint in HELI_WVC
+        return (None, None)
     try:
-        if ligera:
+        if wake_cat(getattr(self, 'wake', None)) == 'L' \
+                or getattr(self, 'wake_hint', None) in HELI_WVC:
             (v_app, v_1mn) = (fir.vel_app_l, fir.vel_1mn_l)
         else:
             (v_app, v_1mn) = (fir.vel_app, fir.vel_1mn)
     except AttributeError:
-        return None  # FIR de una version anterior, sin perfil
-    if v_app <= 0.:
-        return None  # El escenario no define perfil: se usan las tablas BADA
-    # dist_thr solo es fiable con el localizador ya capturado: antes de eso
-    # puede traer el valor de una aproximacion anterior (p.ej. tras un MAP).
-    cerca = self.dist_thr is not None and self.dist_thr <= APP_1MN_DIST
-    if v_1mn > 0. and self.esta_en_llz and cerca:
-        return v_1mn
-    return v_app
+        return (None, None)   # FIR de una version anterior, sin perfil
+    if not v_app or v_app <= 0.:
+        return (None, None)   # El escenario no define perfil
+    if not en_final(self):
+        return (None, None)
+    d = dist_umbral(self)
+    if d is None:
+        return (None, None)
+    # Limite de distancia que el repositorio NO tiene: alli el perfil se
+    # aplicaba desde que el avion entraba en aproximacion, a cualquier
+    # distancia. Con las puertas de en_final(), que no exigen estar
+    # establecido, eso dejaba a un reactor volando la velocidad de circuito a
+    # 25 NM. Por defecto las mismas 10 NM en que empieza el final.
+    if d > _param('vel_app_dist', 10.):
+        return (None, None)
+    # La ultima milla lleva su propia velocidad, que es la de umbral
+    if v_1mn > 0. and d <= _param('app_1mn_dist', APP_1MN_DIST):
+        return (v_1mn, IAS_WHY_VAT)
+    return (v_app, IAS_WHY_ESC)
+
+
+def escenario_final_tas(self):
+    """Lo anterior en TAS, o None. Deja el motivo en self.ias_why."""
+    (ias, why) = escenario_final_ias(self)
+    if ias is None:
+        return None
+    self.ias_why = why
+    try:
+        return tas_from_cas(ias, self.lvl * 100)
+    except:
+        logging.error('No se puede convertir la velocidad del escenario (%s)', ias)
+        return None
+
+
+def dist_umbral(self):
+    """NM al umbral, calculadas igual que la linea 4 de la etiqueta.
+
+    No se usa self.dist_thr porque ese solo se refresca dentro de las ramas de
+    aproximacion (to_do == 'app'). En cuanto al avion se le vectoriza fuera del
+    localizador, to_do pasa a 'hdg' y dist_thr se queda congelado en el ultimo
+    valor: la etiqueta marcaba 40 NM y el perfil seguia creyendo que estaba a
+    8, con el avion clavado en Vat. Aqui se recalcula siempre, con la misma
+    formula que usa Pseudopilot.update_track para pintar la linea 4.
+    """
+    try:
+        [xy_llz, rdl, dist_ayuda, pdte_ayuda, alt_pista] = self.llz
+        (rx, ry) = r(xy_llz, self.pos)
+        return rp((rx, ry))[0] - dist_ayuda
+    except:
+        return None
+
+
+def pfdb_final_ias(self, dist):
+    """IAS en final, a 'dist' NM del umbral, o (None, None) si ahi no manda.
+
+    Solo queda Vat en las ultimas millas. El escalon intermedio de 160 kt que
+    hubo aqui se quito: en su lugar, el avion llega al final a la velocidad
+    que le deja el limite de deceleracion en descenso (parametro de escenario
+    'decel_descenso', 0.5 kt/s), que es un freno fisico y no un procedimiento
+    inventado por tipo.
+    """
+    pf = getattr(self.perf, 'pfdb', None)
+    if pf is None or not _param('pfdb', True):
+        return (None, None)
+    if dist is None:
+        # En Python 2 'None < 10.0' es True, asi que sin esta guarda un avion
+        # sin datos de localizador se iba derecho a Vat.
+        return (None, None)
+    if pf.vat is not None and dist < _param('pfdb_vat_dist', 10.):
+        return (pf.vat, IAS_WHY_VAT)
+    return (None, None)
+
+
+def pfdb_tas(self):
+    """TAS objetivo segun la ATC Performance Database, o None si no aplica.
+
+    None quiere decir "este tipo no tiene datos PFDB" (o el escenario los ha
+    desactivado con el parametro 'pfdb'), y entonces se vuela con las tablas de
+    BADA exactamente igual que antes.
+
+    Lo que aporta frente a BADA: las tablas de BADA son un resumen de
+    performance, no un perfil volable. Un avion nivelado por debajo de FL30
+    cogia el ultimo valor tabulado del crucero (230 kt TAS) y se quedaba a 200
+    kt de IAS a 1000 ft hasta que interceptaba el localizador; y entre FL100 y
+    FL150 el descenso tabulado daba 270 kt de IAS, por encima del limite de
+    250. La PFDB da directamente la IAS de cada tramo, la minima limpia (MCS) y
+    la velocidad de umbral (Vat).
+    """
+    if not _param('pfdb', True):
+        return None
+    pf = getattr(self.perf, 'pfdb', None)
+    if pf is None:
+        return None
+    try:
+        # El mismo redondeo que usa el calculo de altitud para decidir si
+        # sube o baja (self.cfl > round(self.lvl, 1)). Sin el, un avion
+        # nivelado podia caer del lado de 'ascenso' por el ultimo decimal.
+        lvl = round(self.lvl, 1)
+        if lvl < self.cfl:
+            phase = 'climb'
+        elif lvl > self.cfl:
+            phase = 'descent'
+        else:
+            phase = 'level'
+        (ias, why) = pf.std_ias(self.lvl, phase)
+        if ias is None:
+            return None
+        # Solo se mide la distancia si el avion va ya a final: es lo unico
+        # que la usa, y asi no se calcula en cada ciclo de cada avion.
+        (f_ias, f_why) = (None, None)
+        if en_final(self):
+            (f_ias, f_why) = pfdb_final_ias(self, dist_umbral(self))
+        if f_ias is not None:
+            # En final: Vat en las ultimas millas
+            (ias, why) = (f_ias, f_why)
+        elif pf.mcs is not None \
+                and self.lvl <= _param('pfdb_mcs_fl', 70.) and _is_arrival(self):
+            # En aproximacion el avion no mantiene la velocidad de descenso:
+            # va a la minima limpia, que es ademas el suelo de lo que se le
+            # puede pedir antes de configurar.
+            #
+            # El perfil NO depende de que se haya autorizado la aproximacion.
+            # Antes bastaba con estar autorizado, a cualquier nivel, y eso
+            # hacia que autorizar en FL140 pusiera al avion en MCS 42 NM antes
+            # del umbral: no llegaba a volar ni el tramo de descenso ni el de
+            # 250, y tardaba 43 s mas en el final. Autorizar es autorizar un
+            # procedimiento, no una instruccion de velocidad. Por debajo de
+            # FL70 el tope entra igual por ser llegada, que es lo unico que
+            # hacia falta.
+            #
+            # El tope se aplica suba, baje o este nivelado. Antes se saltaba en
+            # ascenso (phase != 'climb'), y eso hacia que una llegada en TMA con
+            # el CFL por encima de su nivel -que para el simulador es "ascenso"-
+            # cogiese el tramo de ascenso de la PFDB: 290 kt desde FL050 hasta
+            # FL240. Una llegada a FL060 con CFL 330 se quedaba a 290 kt.
+            if pf.mcs < ias:
+                (ias, why) = (pf.mcs, IAS_WHY_MCS)
+        self.ias_why = why
+        return tas_from_cas(ias, self.lvl * 100)
+    except:
+        logging.error("Error calculando la velocidad PFDB de %s" % self.callsign, exc_info=True)
+        return None
+
+
+def _limita_ias_baja(self, tas):
+    """Aplica el tope de velocidad a baja cota: 250 kt IAS por debajo de FL100.
+
+    SERA.6001 (Reglamento (UE) 923/2012), que el AIP de Espana recoge en
+    ENR 1.3 y ENR 1.4: por debajo de 10.000 ft AMSL no se superan 250 kt IAS,
+    salvo aprobacion de la autoridad para tipos que no puedan mantenerla.
+
+    Es una regla del ESPACIO AEREO, no una caracteristica del avion, asi que
+    se aplica a todos los tipos. Antes solo la cumplian los cinco tipos con
+    datos en la PFDB, porque les venia en su ficha: de los 241 tipos de
+    Modelos_avo.txt, 133 superaban los 250 kt a FL100 o por debajo (un A321 o
+    un A330 de llegada entraban a 269 kt).
+
+    No se aplica a las velocidades ORDENADAS por el pseudopiloto: pedir mas es
+    la excepcion por instruccion ATS que contempla la propia norma.
+    """
+    if tas is None:
+        return tas
+    try:
+        ias_max = _param('ias_max_baja', 250.)
+        if not ias_max or self.lvl > _param('ias_max_baja_fl', 100.):
+            return tas
+        # getattr: un vuelo serializado por una version vieja puede no traerlo,
+        # y sin esto el except de abajo se tragaria el tope en silencio.
+        tipo = getattr(self, 'type', None)
+        if tipo is not None and tipo.upper() in _param('ias_max_baja_exentos', []):
+            # Tipos aprobados para superarla (militares y demas)
+            return tas
+        pf = getattr(self.perf, 'pfdb', None)
+        if pf is not None and pf.mcs is not None and ias_max < pf.mcs:
+            # Nunca por debajo de lo que el tipo puede volar limpio
+            ias_max = pf.mcs
+        ias = cas_from_tas(tas, self.lvl * 100)
+        if ias <= ias_max:
+            return tas
+        self.ias_why = IAS_WHY_LIM
+        return tas_from_cas(ias_max, self.lvl * 100)
+    except:
+        logging.error("Error aplicando el limite de velocidad a %s" % self.callsign,
+                      exc_info=True)
+        return tas
 
 
 def v(self):
-    """Returns the target TAS to acquire"""
-    # Devuelve TAS
+    """TAS objetivo, con el tope de velocidad a baja cota ya aplicado."""
     if not self.std_speed:  # Velocidad minima manteniendo IAS
+        # Velocidad ordenada: el tope de baja cota no se aplica, porque el
+        # controlador puede autorizar mas (instruccion ATS).
         try:
             return tas_from_cas(self.tgt_ias, self.lvl * 100)
         except:
             logging.error("Error setting standard TAS for %s" % self.callsign, exc_info=True)
             return 250.
+    return _limita_ias_baja(self, _v_perfil(self))
 
-    # Perfil de aproximacion definido en el escenario ('vel_APP' / 'vel_1MN').
-    # Sustituye a las tablas BADA, que a los niveles de un circuito de aerodromo
-    # dan saltos de velocidad irreales. Solo se consulta en velocidad estandar:
-    # cualquier velocidad ordenada por el pseudopiloto pone std_speed a False y
-    # sale por la rama de arriba, de modo que el mando del puesto siempre manda.
-    if self.to_do == 'app' and self.app_auth and self.pof not in (GROUND, LANDED, TAKEOFF):
-        ias_app = app_profile_ias(self)
-        if ias_app is not None:
-            return tas_from_cas(ias_app, self.lvl * 100)
 
+def _v_perfil(self):
+    """TAS objetivo segun el perfil, sin limites de espacio aereo.
+
+    Tres capas, de lo mas explicito a lo mas generico:
+
+      1. Perfil de aproximacion del escenario ('vel_APP' / 'vel_1MN'). Lo ha
+         puesto el instructor para ESTE ejercicio, asi que manda: en un
+         ejercicio de torre quiere todo el trafico al mismo paso para poder
+         secuenciar, y una ficha de tipo no debe pisarselo.
+      2. Ficha PFDB del tipo, si la tiene (son 10 de los 262 tipos).
+      3. Tablas de BADA, como siempre.
+
+    Los tipos sin ficha ni perfil siguen reduciendo por el camino de siempre,
+    que no pasa por aqui: set_ias() desde la rama del localizador.
+    """
+    # Devuelve TAS
+    # 1) Perfil del escenario
+    tas = escenario_final_tas(self)
+    if tas is not None:
+        return tas
+    # 2) Velocidades por fase de la ATC Performance Database, si el tipo las tiene
+    tas = pfdb_tas(self)
+    if tas is not None:
+        return tas
     if self.perf.bada:
+        self.ias_why = IAS_WHY_BADA
         if self.lvl < self.cfl:
             tas = self.perf.get_climb_perf(self.lvl)[0]
         elif self.lvl > self.cfl:
             tas = self.perf.get_descent_perf(self.lvl)[0]
         else:
-            if self.app_auth and self.to_do == 'app':
-                tas = self.perf.get_descent_perf(self.lvl)[0]
-            else:
-                tas = self.perf.get_cruise_perf(self.lvl)[0]
+            # Nivelado. Tampoco aqui influye la autorizacion: antes, estar
+            # autorizado hacia coger la tabla de descenso en vez de la de
+            # crucero, y a bajo nivel esa tabla da MAS velocidad, no menos
+            # (un AT76 nivelado a FL030 pasaba de 162 a 198 kt al autorizarle).
+            tas = self.perf.get_cruise_perf(self.lvl)[0]
         # JRAR: reduce 10% the tabulated speeds for approach
         if self.lvl < 150:
             tas = 0.9 * tas
@@ -264,6 +547,7 @@ def v(self):
     # TODO we should delete all the following. We should simply have equivalents for
     # all known aircraft to the BADA models
 
+    self.ias_why = IAS_WHY_BADA
     if self.perf.max_fl > 290.:  # Fast moving traffic
         inicio_lnd = 00.
         trans_app = 15
@@ -490,7 +774,7 @@ def get_hdg_obj(self, deriva, t):
             self.pitch = 0.0
             self.send_flight = True
 
-            self.set_ias(RWY_IAS)  # Automatically reduce speed on the rwy
+            self.set_ias(RWY_IAS, why=IAS_WHY_RWY)  # Automatically reduce speed on the rwy
             if len(self.route) != 0 and self.route[0].fix == '_LLZ':
                 self.log_waypoint()
             try:
@@ -512,11 +796,19 @@ def get_hdg_obj(self, deriva, t):
 
             # Reducir a velocidad de aproximacion solo con el localizador interceptado y a menos de 10 NM,
             # y si el ATC no ha ordenado una velocidad (ias_blocked). Antes se reducia nada mas entrar en _LLZ.
-            # Con perfil de escenario ('vel_APP'/'vel_1MN') no se fuerza nada aqui:
-            # de la velocidad se encarga app_profile_ias() desde v().
-            if self.esta_en_llz and dist_thr < 10.0 and not getattr(self, 'ias_blocked', False) \
-                    and self.ias > self.perf.app_tas and app_profile_ias(self) is None:
-                self.set_ias(self.perf.app_tas / (1.0 + 0.002 * self.lvl))
+            # Velocidad en final. Con datos PFDB va escalonada (160 kt al
+            # interceptar y Vat en las ultimas millas, ver pfdb_final_ias); sin
+            # ellos se mantiene la reduccion de siempre a partir de app_tas,
+            # que es una TAS y hay que convertirla al nivel actual.
+            pf_app = getattr(self.perf, 'pfdb', None)
+            usa_pfdb = pf_app is not None and _param('pfdb', True)
+            (v_app, why_app) = pfdb_final_ias(self, dist_thr)
+            if not usa_pfdb and dist_thr < _param('pfdb_final_dist', 10.):
+                v_app = self.perf.app_tas / (1.0 + 0.002 * self.lvl)
+                why_app = IAS_WHY_VAT
+            if v_app is not None and self.esta_en_llz \
+                    and not getattr(self, 'ias_blocked', False) and self.ias > v_app:
+                self.set_ias(v_app, why=why_app)
 
             if self.action == 0:
                 self.action = 1  # start up ON
@@ -541,15 +833,18 @@ def get_hdg_obj(self, deriva, t):
                     max_rod_app = fir.app_max_rod / 100.  # FL/min
                     if max_rod_app > 0. and rate > max_rod_app:
                         rate = max_rod_app
-                    self.set_rate_descend(rate * 100., force=True)  # Unidades en ft/min
+                    # En la senda: lo vuela la aproximacion, no el pseudopiloto
+                    self.set_rate_descend(rate * 100., force=True,
+                                          why=RATE_WHY_GP)  # Unidades en ft/min
                 else:
-                    self.set_rate_descend(0.001)
+                    # Nivelado esperando a que llegue la senda
+                    self.set_rate_descend(0.001, why=RATE_WHY_GP)
             if self.wake_hint not in HELI_WVC and abs(dist_thr) < 0.5 or self.wake_hint in HELI_WVC and abs(
                     dist_thr) < 0.05:  # Criterio toma asegurada o frustrada a 0.5 NM del umbral
                 if self.wake_hint in HELI_WVC and not self.lvl_blocked:
                     self.cfl = (alt_pista + 6.0) / 100.  # Rodaje para los helicópteros a 6 pies
                     self.pof = LANDED
-                    self.set_ias(self.get_taxi_ias(fir))  # Automatically reduce speed on the rwy
+                    self.set_ias(self.get_taxi_ias(fir), why=IAS_WHY_TAX)  # Automatically reduce speed on the rwy
 
                 if self.wake_hint not in HELI_WVC:
                     self.pitch = 10.0
@@ -649,6 +944,17 @@ class Aircraft_update:
         self.lvl = f.lvl
         self.cfl = f.cfl
         self.ias = f.ias
+        # IAS objetivo y motivo: tienen que viajar tambien en la actualizacion
+        # ligera, que es la que se manda en casi todos los ciclos. Si solo
+        # fuesen en el vuelo completo, el pseudopiloto los perderia enseguida.
+        self.tgt_ias_shown = getattr(f, 'tgt_ias_shown', None)
+        self.ias_why = getattr(f, 'ias_why', '')
+        # Rate y limite de aceleracion, con su origen (estandar u ordenado)
+        self.rocd = getattr(f, 'rocd', 0.)
+        self.std_rate = getattr(f, 'std_rate', True)
+        self.rate_why = getattr(f, 'rate_why', RATE_WHY_STD)
+        self.decel = getattr(f, 'decel', None)
+        self.std_decel = getattr(f, 'std_decel', True)
         self.ground_spd = f.ground_spd
         self.hdg = f.hdg
         self.track = f.track
@@ -897,6 +1203,9 @@ class Aircraft:
         self.lvl_blocked = False
         self.ias_blocked = False  # True si el ATC ha ordenado una velocidad: evita que la reduccion automatica en el LLZ la pise
         self.std_rate = True  # Whether the acft will climb/descend using standard rates
+        self.rate_why = RATE_WHY_STD  # De donde sale el rate (solo para la etiqueta)
+        self.std_decel = True  # Limite de aceleracion estandar (no ordenado)
+        self.decel = None  # Limite de aceleracion/deceleracion vigente (kt/s)
         # TODO Notice there is no tgt_rocd. The aircraft changes its rate of climb or descent
         # instantaneously. We might want to revise this.
         # TODO rocd should really be measured in feet per minute
@@ -907,6 +1216,8 @@ class Aircraft:
         self.std_speed = True  # Use standard speed for phase of flight
         self.ias = 0.0  # Indicated Air Speed (and for our purposes, it's the same as CAS) (knots)
         self.tgt_ias = None  # Target IAS to acquire (knots)
+        self.ias_why = ''  # Motivo de la velocidad objetivo (etiqueta del PP)
+        self.tgt_ias_shown = None  # IAS objetivo que se esta persiguiendo
 
         self.to_do = 'fpr'
         self.to_do_aux = ''
@@ -1024,7 +1335,18 @@ class Aircraft:
             # accelaration code is not realistic
             self.ground_spd = self.tas = 0.
         self.ias = cas_from_tas(self.tas, self.lvl * 100)
-        self.set_ias(self.ias)
+        if self.pof == FLYING:
+            # Entrada en vuelo: la velocidad inicial ya sale de v(), o sea de
+            # la PFDB o de BADA segun el tipo. Se siembra tgt_ias a mano en vez
+            # de llamar a set_ias PORQUE set_ias pone std_speed = False, y eso
+            # dejaba al avion congelado en la velocidad del nivel de entrada
+            # durante todo el descenso: no volvia al perfil hasta que se le
+            # autorizaba la aproximacion (execute_app, que si pone
+            # std_speed = True). Con std_speed = True desde el principio, v()
+            # se consulta en cada paso y el avion sigue el perfil.
+            self.tgt_ias = self.ias
+        else:
+            self.set_ias(self.ias, why=(getattr(self, 'ias_why', '') or IAS_WHY_EXE))
 
         # if self.ades in fir.aerodromes.keys():
         if fir.AdHasIfrRwys(self.ades):  # (1)
@@ -1074,7 +1396,7 @@ class Aircraft:
                 self.t = self.t_start_sim
             self.std_speed = False
             self.pos = self.route[0].pos()
-            self.set_ias(0.)
+            self.set_ias(0., why=IAS_WHY_STOP)
             self.ias = 0.
             self.tas = 0.
             self.depart_auth = True
@@ -1133,7 +1455,7 @@ class Aircraft:
 
         if len(self.route) == 0:
             if self.pof in (GROUND, LANDED):
-                self.set_ias(0.)
+                self.set_ias(0., why=IAS_WHY_STOP)
                 self.ias = 0.
                 self.tas = 0.
                 self.t = t
@@ -1180,7 +1502,7 @@ class Aircraft:
                         self.trans_pp_pos = True
                         self.send_flight = True
                 if self.auto_depart:
-                    self.set_ias(self.get_taxi_ias(fir))
+                    self.set_ias(self.get_taxi_ias(fir), why=IAS_WHY_TAX)
                     self.ias = self.get_taxi_ias(fir)
                     self.tas = self.get_taxi_ias(fir)
 
@@ -1258,6 +1580,7 @@ class Aircraft:
                     self.rocd = 0.
                     self.send_flight = True
                     self.std_rate = True
+                    self.rate_why = RATE_WHY_STD
                 else:
                     self.lvl = self.lvl + inch
 
@@ -1284,14 +1607,30 @@ class Aircraft:
                     inc_v_max = 3. * 3600. * dh  # Inc. v = 3kts/seg TAS
             elif self.pof == TAKEOFF:
                 # JRAR: V2 about 10% higher than minimum approach speed
-                aux_v = 1.1 * self.perf.app_tas
+                # Con datos PFDB usamos la V2 publicada en lugar de estimarla.
+                pf_to = getattr(self.perf, 'pfdb', None)
+                if pf_to is not None and pf_to.v2 is not None and _param('pfdb', True):
+                    aux_v = tas_from_cas(pf_to.v2, self.lvl * 100)
+                else:
+                    aux_v = 1.1 * self.perf.app_tas
+                self.ias_why = IAS_WHY_V2
                 # JRAR: Take-off acceleration 7-8 ft/s2 for commercial jets  -> 5 kts/seg
                 # inc_v_max = 5 * 3600. * dh
                 # Aceleracion en el despegue (kt/s) por aerodromo: parametro de escenario 'acel_despegue'
                 # (por defecto 5; GEML 9 y LESO 8 por las dimensiones de la pista)
                 inc_v_max = _ad_param('acel_despegue', self.adep, 5.) * 3600. * dh
             else:
-                inc_v_max = 90. * 60. * dh  # Inc. v = 90kts/min TAS
+                # Limite de aceleracion/deceleracion en vuelo. En descenso el
+                # avion no puede frenar como en nivelado (va cuesta abajo), asi
+                # que el limite baja: 'decel_descenso' kt/s, 0.5 por defecto.
+                # Nivelado y en ascenso se mantiene 1.5 kt/s, que es
+                # exactamente el valor de siempre (90 kt/min).
+                if self.std_decel:
+                    if round(self.lvl, 1) > self.cfl:
+                        self.decel = _param('decel_descenso', 0.5)
+                    else:
+                        self.decel = _param('decel_nivelado', 1.5)
+                inc_v_max = self.decel * 3600. * dh
             if abs(aux_v - self.tas) < inc_v_max:
                 self.tas = aux_v
             else:
@@ -1322,6 +1661,11 @@ class Aircraft:
                 self.etot = self.hora = t
 
             self.ias = cas_from_tas(self.tas, self.lvl * 100)
+            # IAS objetivo, para la flecha de tendencia de la etiqueta del
+            # pseudopiloto. Se calcula aqui porque aqui es donde aux_v ya es
+            # definitiva, y en el proceso del simulador, que es el unico que
+            # tiene el FIR y los parametros de escenario.
+            self.tgt_ias_shown = cas_from_tas(aux_v, self.lvl * 100)
             (vx, vy) = pr((1.0, self.track))
             (wx, wy) = pr(wind)
             wind_perp = wx * vy - wy * vx
@@ -1369,21 +1713,21 @@ class Aircraft:
                     0].stop is not True:
                     self.cfl = self.route[0].level
                 if self.route[0].speed is not None:
-                    self.set_ias(self.route[0].speed)
+                    self.set_ias(self.route[0].speed, why=IAS_WHY_EXE)
                 if self.route[0].stop:
                     # if  self.pof == GROUND and not self.auto_depart:
                     if self.pof == GROUND and not self.no_estimates:
-                        self.set_ias(0.)
+                        self.set_ias(0., why=IAS_WHY_STOP)
                         self.ias = 0.
                         self.tas = 0.
                         self.t = t
                     if self.pof == LANDED and not self.no_estimates:
-                        self.set_ias(0.)
+                        self.set_ias(0., why=IAS_WHY_STOP)
                         self.ias = 0.
                         self.tas = 0.
                         self.t = t
                     elif self.pof == TAKEOFF and not self.no_estimates:
-                        self.set_ias(0.)
+                        self.set_ias(0., why=IAS_WHY_STOP)
                         self.ias = 0.
                         self.tas = 0.
                         self.t = t
@@ -1398,7 +1742,7 @@ class Aircraft:
                             if self.wake_hint in HELI_WVC and self.lvl <= 0.7 + self.AirportElev and len(
                                     self.route) > 1:
                                 # EVITAMOS QUE EL HELICOPTERO ORBITE SI ESTA RODANDO
-                                self.set_ias(0.)
+                                self.set_ias(0., why=IAS_WHY_STOP)
                                 self.ias = 0.
                                 self.tas = 0.
                             else:
@@ -1442,14 +1786,14 @@ class Aircraft:
                             self.salto = self.tas * dh  # Distancia recorrida en este inc.de t sin viento
                             self.spof = COASTING
                         else:
-                            self.set_ias(0.)
+                            self.set_ias(0., why=IAS_WHY_STOP)
                             self.ias = 0.
                             self.tas = 0.
                 else:
                     self.salto = self.tas * dh  # Distancia recorrida en este inc.de t sin viento
                     if self.spof == VACATING and len(self.route) != 0 and self.route[0].fix != '_LLZ':
                         self.spof = ""
-                        self.set_ias(self.get_taxi_ias(fir))  # Automatically reduce speed to taxing speed before vacating the rwy
+                        self.set_ias(self.get_taxi_ias(fir), why=IAS_WHY_TAX)  # Automatically reduce speed to taxing speed before vacating the rwy
 
                     if self.to_do == 'hld':
                         if self.app_auth:
@@ -1835,7 +2179,7 @@ class Aircraft:
             return vfr
         return getattr(fir, 'ifr_taxi_ias', getattr(fir, 'taxi_ias', 15.0))
 
-    def set_ias(self, ias, force=True):
+    def set_ias(self, ias, force=True, why=IAS_WHY_PP):
         self.std_speed = False
 
         # TODO This is a very poor approximation to the max ias
@@ -1846,11 +2190,23 @@ class Aircraft:
         #    return (True, None)
         ias_max = cas_from_tas(self.perf.max_tas, self.lvl * 100)
         ias_min = cas_from_tas(self.perf.app_tas, self.lvl * 100)
+        # Con datos PFDB el suelo de lo que se puede pedir es la minima limpia
+        # (MCS). El suelo anterior era app_tas convertida al nivel actual, que
+        # daba 103 kt para un A320 en FL200. Por debajo de 'pfdb_mcs_fl' ya
+        # estamos en aproximacion y el avion puede configurar, asi que ahi el
+        # suelo es Vat.
+        pf_min = getattr(self.perf, 'pfdb', None)
+        if pf_min is not None and _param('pfdb', True):
+            if self.lvl > _param('pfdb_mcs_fl', 70.) and pf_min.mcs is not None:
+                ias_min = pf_min.mcs
+            elif pf_min.vat is not None:
+                ias_min = pf_min.vat
         # Para que no sea necesario introducir la velocidad 2 veces en el rodaje de los helicopteros:
         # ias < ias_min and self.spof == TAXING and self.wake_hint in HELI_WVC
         if ias < ias_min and self.spof == TAXING and self.wake_hint in HELI_WVC or \
                 ((ias < ias_max) and (ias > ias_min)) or self.pof in (GROUND, LANDED, TAKEOFF) or force is True:
             self.tgt_ias = float(ias)
+            self.ias_why = why
             # JRAR: I do not know what the line below is intended for
             # if self.auto_depart and ias>0.1: self.auto_depart =False
             return (True, None)
@@ -1869,12 +2225,25 @@ class Aircraft:
             return (False, mach_from_tas(tas_from_cas(ias_max, lvl), lvl))
 
     def set_std_spd(self):
+        """Devolver el avion a la velocidad del perfil (orden 'velocidad std')."""
+        # El orden importa y hay DOS asignaciones a proposito:
+        #  - la primera, para que v() consulte el perfil en vez de devolver la
+        #    velocidad guardada en tgt_ias;
+        #  - la segunda, porque set_ias() empieza por std_speed = False. Sin
+        #    ella la orden CONGELABA al avion en la velocidad estandar del
+        #    momento en vez de devolverlo al perfil, que es lo contrario de lo
+        #    que la orden dice hacer.
         self.std_speed = True
-        self.set_ias(cas_from_tas(v(self), self.lvl * 100))
+        ias = cas_from_tas(v(self), self.lvl * 100)
+        self.set_ias(ias, why=self.ias_why)
+        self.std_speed = True
 
     def set_std_mach(self):
+        """Idem para la orden de MACH estandar (ver set_std_spd)."""
         self.std_speed = True
-        self.set_ias(cas_from_tas(v(self), self.lvl * 100))
+        ias = cas_from_tas(v(self), self.lvl * 100)
+        self.set_ias(ias, why=self.ias_why)
+        self.std_speed = True
 
     def set_cfl(self, lvl):
         if lvl <= self.perf.max_fl:
@@ -1937,6 +2306,14 @@ class Aircraft:
         else:
             self.app_auth = False
 
+        # Al vectorizar deja de estar establecido en el localizador. Si vuelve
+        # a interceptarlo, la rama del localizador lo enciende otra vez sola
+        # (basta con 'dist_perp'; 'int_loc' se recupera por su cuenta). Lo que
+        # se evita es que el flag se quede pegado de la aproximacion anterior:
+        # a partir de aqui, que el avion siga tratandose como en final lo
+        # decide en_final() por geometria.
+        self.esta_en_llz = False
+
         self.tgt_hdg = hdg
         self.to_do = 'hdg'
         self.to_do_aux = [hdg, opt]
@@ -1969,8 +2346,12 @@ class Aircraft:
     # self.set_campo_eco()
     # self.set_campo_trans()
 
-    def set_rate_descend(self, rate, force=False):
+    def set_rate_descend(self, rate, force=False, why=RATE_WHY_PP):
+        # 'why' solo es para la etiqueta: 'std_rate' sigue significando lo
+        # mismo que siempre (False = no lo recalcula el modelo), asi que la
+        # logica de vuelo no cambia.
         self.std_rate = False
+        self.rate_why = why
         if self.cfl > self.lvl:
             rate = rate / 100. * 60.
             if rate <= self.perf.max_roc * f_vert(self) or force is True:
@@ -2010,8 +2391,39 @@ class Aircraft:
                         if self.route[i - 1].fix in rwy.iaps.keys():
                             self.iaf = self.route[i - 1].fix
 
+    def set_decel(self, decel, force=False):
+        """Limite de aceleracion/deceleracion en kt/s ordenado por el pseudopiloto.
+
+        Mismo patron que set_rate_descend: deja de ser estandar y, si el valor
+        se pasa del maximo, se rechaza devolviendo el maximo para que el
+        dialogo lo muestre.
+        """
+        self.std_decel = False
+        try:
+            decel = abs(float(decel))
+        except (TypeError, ValueError):
+            return (False, _param('decel_max', 5.))
+        decel_min = _param('decel_min', 0.1)
+        decel_max = _param('decel_max', 5.)
+        if decel < decel_min:
+            # Un limite de cero dejaria al avion sin poder cambiar de velocidad
+            return (False, decel_min)
+        if decel <= decel_max or force is True:
+            self.decel = decel
+            return (True, None)
+        return (False, decel_max)
+
+    def set_std_decel(self):
+        """Devolver el limite de aceleracion al estandar.
+
+        No hace falta recalcular: el bucle de integracion lo rehace en cada
+        paso mientras std_decel sea True.
+        """
+        self.std_decel = True
+
     def set_std_rate(self):
         self.std_rate = True
+        self.rate_why = RATE_WHY_STD
         if self.rocd > 0:
             self.rocd = self.perf.std_roc * f_vert(self)
         else:
@@ -2035,7 +2447,7 @@ class Aircraft:
         else:
             if self.to_do in ['orbit']:
                 return 9.0
-            elif wake_cat(self.wake) == 'L':
+            elif self.wake == 'L':
                 return 15.0
             elif self.type is not None and self.type.upper().startswith('AT') \
                     and fir.aps[0] not in ('GCXO', 'GCTS', 'LEST', 'LEBB', 'LEMG'):
@@ -2333,6 +2745,7 @@ class Aircraft:
         self.app_auth = True
         self.std_speed = True
         self.std_rate = True
+        self.rate_why = RATE_WHY_STD
         self.int_loc = True
         self._map = False
         self.to_do = 'app'

@@ -59,7 +59,6 @@ CLEARANCE_SQUARED_DISTANCE = 35 * 35 * 0.000621371 * 0.000621371  # 35 meters in
 SIM_TIME_STEP = 1.0
 COMPUTATION_TIME_STEP = 1.0
 
-
 class ServerPortBusyError(Exception):
     """El puerto del servidor ya esta ocupado.
 
@@ -113,6 +112,7 @@ class GTA:
             'set_cfl': self._h_set_cfl,
             'set_cfl_c': self._h_set_cfl_c,
             'set_rate': self._h_set_rate,
+            'set_decel': self._h_set_decel,
             'set_hdg': self._h_set_hdg,
             'set_ias': self._h_set_ias,
             'set_mach': self._h_set_mach,
@@ -189,6 +189,7 @@ class GTA:
             'set_rfl': 'RFL', 'set_tfl': 'TFL',
             'set_hdg': 'HDG', 'set_ias': 'IAS', 'set_mach': 'Mach',
             'set_rate': 'Rate',
+            'set_decel': 'Decel',
             'change_procedure': 'Procedimiento', 'change_atc_sid': 'SID',
             'change_star': 'STAR', 'change_app_rwy': 'APP/RWY',
             'set_rutrod': 'Observaciones',
@@ -1117,6 +1118,17 @@ class GTA:
             p.sendReply(f.set_cfl_c(m["cfl"]))
         except:
             logging.warning("Error set_cfl_c", exc_info=True)
+
+    def _h_set_decel(self, m, p, f):
+        """Limite de aceleracion/deceleracion en kt/s. Calcado de _h_set_rate."""
+        try:
+            if m["decel"] == "std":
+                f.set_std_decel()
+                p.sendReply(True)
+            else:
+                p.sendReply(f.set_decel(m["decel"], force=m["force"]))
+        except:
+            logging.warning("Error set_decel", exc_info=True)
 
     def _h_set_rate(self, m, p, f):
         try:

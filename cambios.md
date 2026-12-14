@@ -2,6 +2,186 @@
 
 ---
 
+## [2026-12-14] Fusion de la copia de produccion con el repositorio — varios
+
+**Archivos:** `lib/UCS.py` y `lib/FIR.py` (sustituidos por la version del repositorio, reaplicando
+lo local encima); `lib/GTA.py`, `GAMMA.py`, `lib/ExerciseGenerator.py`, `lib/RaElements.py`,
+`lib/Aircraft.py`, `lib/osf/OSF.py` (traido a mano); nuevos `GAMMA_Start.py`, `CLAUDE.md`,
+`.gitignore`, `docs/`
+
+`C:\GAMMA_GLOBAL` era una carpeta suelta, no una copia de trabajo de git, y llevaba semanas
+divergiendo del repositorio sin que se viera. Cada lado iba por delante en cosas distintas: el
+repositorio tenia la vista de torre, el control de puerto y los puntos sinteticos; la copia de
+produccion tenia las velocidades por fase, el brillo de las trazas y la etiqueta del pseudopiloto.
+
+1. **`UCS.py` y `FIR.py` se sustituyen enteros** por la version del repositorio, y encima se
+   reaplica lo local: en `UCS.py` las tres llamadas `intensity=self.track_intensity()`, y en
+   `FIR.py` los parametros de escenario nuevos. Mas seguro que llevar 1012 y 54 lineas a mano.
+2. **Se trae a mano** el control de puerto (`ServerPortBusyError`), `wake_cat()` y su uso en los
+   colores de estela, y el `GTA(conf, listen=False)` del Timeline.
+3. **No se trae** lo que el repositorio tenia en version anterior a la local: el brillo de
+   `RaElements.py` (la local lleva el throttling, el arreglo de saturacion y una lista de 47
+   elementos frente a 25 escritos a mano) y `app_profile_ias()` de `Aircraft.py`, sustituida por el
+   perfil en capas.
+4. **La carpeta pasa a ser copia de trabajo de git** sobre `4d63ea3`, que es lo que evita que la
+   divergencia vuelva a pasar inadvertida.
+
+Comprobado: compilan los doce modulos; `FIR.FIR()` carga `LEMD.xlsx` en 13,5 s con 52.489 puntos
+sinteticos y ningun nombre repetido; GAMMA arranca sin errores en el log. Queda sin probar abrir un
+ejercicio y la vista de torre.
+
+---
+
+## [2026-12-14] Velocidades por fase segun la ATC Performance Database — BADA.py, Aircraft.py
+
+**Archivos:** `lib/BADA.py` — carga de `atc_pfdb.txt`; `lib/Aircraft.py` — `pfdb_tas()`,
+`pfdb_final_ias()`, `_v_perfil()`; nuevos `atc_pfdb.txt` y `pfdb_import.py`
+
+Las tablas de BADA dan un perfil por masa y altitud, pero no distinguen la fase de vuelo tal como
+la ve el controlador. Una llegada bajaba a la TMA a 290 kt porque esa era su velocidad de crucero
+economica, y entre eso y la Vat no habia nada.
+
+La ATC Performance Database de EUROCONTROL si publica esos numeros por tipo: descenso (DES),
+aproximacion (APP), minima limpia (MCS) y velocidad de umbral (Vat). `atc_pfdb.txt` los recoge en
+formato ConfigParser, con una seccion `[equivalences]` para que un tipo sin ficha use la de otro
+parecido. Hoy cubre 3 fichas y 7 equivalencias de los 262 tipos de `Modelos_avo.txt`.
+
+1. **`BADA.py` carga el fichero al arrancar.** Si no esta, o si `pfdb` esta a `False` en el
+   escenario, se vuela como siempre con BADA: no hay regresion posible.
+2. **`Aircraft.pfdb_tas()`** elige segun la fase: MCS por debajo de `pfdb_mcs_fl` para una llegada,
+   DES por encima, y Vat en el final.
+3. **`pfdb_import.py`** convierte las fichas pegadas en crudo desde la web de EUROCONTROL a las
+   secciones del fichero, varias de una vez.
+
+Al portarlo, cuidado con una cosa: `atc_pfdb.txt` se escribe **desde Python**, nunca con `>` ni
+`>>` de PowerShell, que escribe UTF-16LE y deja el fichero ilegible. Paso una vez y costo
+encontrarlo. Comprobado tipo a tipo con el interprete real.
+
+---
+
+## [2026-12-14] Perfil de aproximacion en capas: escenario, ficha PFDB, BADA — Aircraft.py, FIR.py
+
+**Archivos:** `lib/Aircraft.py` — `_v_perfil()`, `escenario_final_ias()`, `escenario_final_tas()`,
+`en_final()`, `dist_umbral()`, `set_heading()`; `lib/FIR.py` — parametros nuevos
+
+**Sustituye al diseno de la entrada [2026-12-02] "Perfil de velocidad en aproximacion por
+escenario".** Aquella `app_profile_ias()` y su enganche en `v()` ya no existen. Los valores que
+leia de la hoja del escenario (`vel_APP`, `vel_1MN`, por categoria de estela) se conservan tal
+cual; lo que cambia es quien decide cuando se aplican.
+
+`_v_perfil()` pregunta en tres capas y se queda con la primera que responde:
+
+1. **El escenario** (`vel_APP` / `vel_1MN`): manda sobre todo lo demas, porque es lo que el que
+   prepara el ejercicio ha dicho explicitamente.
+2. **La ficha PFDB** del tipo, si la tiene.
+3. **BADA**, como siempre.
+
+Y tres arreglos que el diseno anterior rodeaba exigiendo `esta_en_llz`:
+
+4. **La distancia al umbral se calcula como la linea 4 de la etiqueta** (`dist_umbral()`). Antes se
+   usaba `self.dist_thr`, que solo se refresca dentro de la rama `to_do == 'app'` y por tanto se
+   quedaba congelada en cuanto se vectorizaba: un avion con 40 NM en la etiqueta volaba a Vat.
+5. **`en_final()` no espera a estar establecido.** Basta con estar autorizado, con el rumbo dentro
+   de `final_tol_rumbo` del curso final y por el lado de entrada del localizador. Antes la
+   reduccion a Vat empezaba en la milla 5, porque esperaba a que `_LLZ` fuera el punto siguiente de
+   la ruta.
+6. **`set_heading()` apaga `esta_en_llz`.** Al vectorizar se deja de estar establecido; sin esto un
+   avion vectorizado fuera del eje se seguia tratando como si estuviera en final.
+
+Comprobado con banco de pruebas: a 7 NM y rumbo 020 va a Vat, y con 050, 090 o 180 vuelve a MCS;
+reestablecido, vuelve a Vat. El limite `vel_app_dist` es un **apartamiento deliberado** del
+repositorio, que no tiene ninguno: sin el, el perfil del escenario se aplicaba ya a 25 NM.
+
+---
+
+## [2026-12-14] Deceleracion realista y tope de 250 kt por debajo de FL100 — Aircraft.py, FIR.py
+
+**Archivos:** `lib/Aircraft.py` — limite de aceleracion y `v()`; `lib/FIR.py` — `decel_*`,
+`ias_max_baja*`
+
+Dos cosas que no dependen de la ficha del tipo y valen para todos.
+
+1. **El avion no frena igual en descenso que en nivelado.** El limite era 1,5 kt/s para todo
+   (90 kt/min). Ahora `decel_descenso` (0,5) y `decel_nivelado` (1,5) van por separado, con
+   `decel_min` y `decel_max` de guarda. El pseudopiloto puede cambiarlo por avion.
+2. **Fuera el escalon de 160 kt.** Habia un escalon intermedio en la milla 10 y la Vat se mandaba
+   en la milla 4. Quitado el escalon, con `pfdb_vat_dist = 10` la frenada sale continua y pasa por
+   160 kt justo en la milla 4, que es lo que hacia el escalon. Con 4 NM cruzaria el umbral a
+   178 kt.
+3. **Tope de 250 kt IAS por debajo de FL100** (SERA.6001, AIP Espana ENR 1.3 y 1.4), en
+   `ias_max_baja` y `ias_max_baja_fl`. Se aplica **solo al perfil**, nunca a lo que ordene el
+   pseudopiloto, que tiene que poder saltarselo. En `ias_max_baja_exentos`, los tipos aprobados
+   para superarla. Con `ias_max_baja = 0` se desactiva.
+
+Comprobado que un `vel_APP` de 300 kt puesto a mano en el escenario se recorta a 250 a FL050.
+
+---
+
+## [2026-12-14] La etiqueta dice de donde salen la IAS y el rate — Aircraft.py, RaElements.py
+
+**Archivos:** `lib/Aircraft.py` — constantes `IAS_WHY_*` y `RATE_WHY_*`, `set_rate_descend()`;
+`lib/RaElements.py` — linea 3 de la etiqueta, `ias_evolucionando()`; `lib/Pseudopilot.py` — viaje
+de los campos
+
+Con tres mecanismos de velocidad conviviendo, desde el puesto de pseudopiloto no habia forma de
+saber por que un avion iba a la velocidad que iba.
+
+1. **La linea 3 lleva el motivo**: `PP` (lo ha ordenado el pseudopiloto), `BADA`, `MCS`, `VAT`,
+   `ESC` (perfil del escenario), `LIM` (tope de baja cota), `DES`, `APP`, `MCH` y los de pista.
+2. **El rate tambien**: `STD` lo pone el modelo, `PP` lo ha ordenado el pseudopiloto y `GP` lo
+   manda la senda de planeo. Antes la senda ponia `PP`, que confundia. `rate_why` es un campo
+   nuevo **solo para la etiqueta**: `std_rate` conserva su significado y no se toca.
+3. **La aceleracion solo aparece mientras la IAS va hacia un objetivo**, con umbral
+   `IAS_TREND_KT = 3.0`. Antes salia siempre y ensuciaba la etiqueta en crucero.
+
+Cuidado al portarlo: los vuelos viajan al pseudopiloto *pickled* y `Aircraft_update` copia los
+campos **uno a uno**, asi que un campo nuevo no viaja por omision. Hay que anadirlo en los **tres**
+sitios: `Aircraft.Aircraft_update.__init__`, `Pseudopilot.step_update_flight` y
+`Pseudopilot.update_track`.
+
+---
+
+## [2026-12-14] Puntos singulares de la ruta y ruta en gris tras una parada — Pseudopilot.py
+
+**Archivos:** `lib/Pseudopilot.py` — `draw_way_point()`
+
+Al seleccionar un avion su ruta se pinta en amarillo, y no se distinguia de un vistazo que es cada
+punto.
+
+1. **Punto de toma en marron y punto de la SID en celeste**, para localizarlos sin leer nombres.
+2. **La ruta pasa a gris desde el primer punto de parada** (`stop = True`, el cuadrado rojo), que
+   es lo que el avion no va a volar mientras el punto siga puesto. Los que no son amarillos
+   conservan su color: rojo (parada), azul (push back), morado (las dos cosas).
+3. **El marron y el celeste se pintan aunque caigan en el tramo gris**, porque identifican el
+   punto y esa informacion no deberia perderse al poner una parada antes. El rojo si gana: una
+   parada que **es** el punto de la SID se pinta roja.
+
+Ojo: `Editor.py` y `UCS.py` pintan la ruta con codigo propio y no conocen estos tres colores.
+
+---
+
+## [2026-12-14] Brillo de las trazas: colores, lentitud de los sliders y bindings — RaElements.py
+
+**Archivos:** `lib/RaElements.py` (`RaMap`, `RaBrightness`, `Label`); `lib/RaDisplay.py` —
+`track_intensity()`; `lib/UCS.py`, `lib/Editor.py` — llamadas
+
+Tres sintomas distintos con el mismo origen: el brillo.
+
+1. **Los sliders alteraban los colores.** El factor efectivo va de 0,12 a 5,29 y se aplicaba solo a
+   la V del HSV, recortando en 1.0: al pasarse, el color viraba. Ahora el exceso se descuenta de la
+   saturacion (`s = s/v`), que es lo que hace que un color se aclare sin cambiar de tono.
+2. **Los sliders G y M iban a tirones.** Se trabajaba item a item y se resolvian etiquetas de Tk
+   una vez por simbolo, lo que obliga a recorrer todo el canvas. Ahora por grupos y con
+   `BRIGHTNESS_REFRESH_MS = 40` de throttling.
+3. **La etiqueta se quedaba sorda al boton central.** Los bindings se creaban en un unico sitio, al
+   final de `Label.redraw()`; si ese redraw no llegaba al final, la etiqueta quedaba pintada pero
+   sin raton hasta el siguiente redibujado completo. Ahora se comprueban con `ra_tag_is_bound()`.
+
+La lista `intensity_items` recorre 47 elementos. Al portar, conviene traerla entera en vez de las
+llamadas sueltas a `set_intensity()`.
+
+---
+
 ## [2026-12-04] No se puede arrancar un ejercicio si ya hay una sesion de GAMMA corriendo — GTA.py, GAMMA.py, ExerciseGenerator.py
 
 **Archivos:** `lib/GTA.py` — `ServerPortBusyError` (nueva), `GTA.__init__()`, `GTA.startTCP()`; `GAMMA.py` — `Launch()`, imports; `lib/ExerciseGenerator.py` — creacion del GTA del Timeline

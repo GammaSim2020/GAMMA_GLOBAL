@@ -26,12 +26,14 @@ import re
 import logging
 from math import *
 import ConfigParser
+from StringIO import StringIO
 
 equiv = {}
 
 # Constants
 AIRCRAFT_FILE = "Modelos_avo.txt"  # It's loaded in the global config parser acft_cp
 BADA_FILE = "bada.txt"
+PFDB_FILE = "atc_pfdb.txt"  # ATC Performance Database (EUROCONTROL Learning Zone)
 
 
 def load_equiv():
@@ -46,6 +48,204 @@ def load_equiv():
 # use an equivalence list only for BADA
 # The equivalence list should be use for both, and the format of
 # AIRCRAFT_FILE should be cleaned up
+
+
+# Motivo de la velocidad objetivo que sale de la PFDB. Se muestra en la
+# etiqueta del pseudopiloto para que se vea por que va a esa velocidad.
+IAS_WHY_CLB = 'CLB'   # tramo de ascenso
+IAS_WHY_CRZ = 'CRZ'   # crucero / nivelado
+IAS_WHY_DES = 'DES'   # descent_ias
+IAS_WHY_APP = 'APP'   # approach_ias (250 por debajo de FL100)
+IAS_WHY_MCH = 'MCH'   # manda el MACH del tramo, no la IAS
+
+pfdb_types = {}   # tipo OACI -> ATCPerformance
+pfdb_equiv = {}   # tipo sin datos -> tipo con datos
+_pfdb_atm = None  # Atmosphere perezosa (la clase se define mas abajo)
+
+
+def _pfdb_atmosphere():
+    global _pfdb_atm
+    if _pfdb_atm is None:
+        _pfdb_atm = Atmosphere()
+    return _pfdb_atm
+
+
+class ATCPerformance:
+    """Velocidades por fase de vuelo de la ATC Performance Database.
+
+    BADA describe lo que el avion puede hacer; esta tabla describe lo que el
+    controlador espera que haga. Por eso las velocidades vienen en IAS por
+    tramo, con MCS (minimum clean speed) y Vat, que es justo lo que falta en
+    las tablas de BADA para volar una aproximacion con velocidades creibles.
+    """
+
+    # Limites de los tramos, en FL. Son los que usa la propia base de datos;
+    # estan aqui como atributos por si algun tipo necesitase otros.
+    initial_climb_top = 50.   # 5000 ft
+    climb150_top = 150.
+    climb240_top = 240.
+    approach_top = 100.
+
+    # Campos numericos que se leen del fichero (None si el tipo no los trae)
+    _fields = ('v2', 'takeoff_dist', 'mtow',
+               'initial_climb_ias', 'initial_climb_roc',
+               'climb150_ias', 'climb150_roc',
+               'climb240_ias', 'climb240_roc',
+               'mach_climb', 'mach_climb_roc',
+               'cruise_tas', 'cruise_mach', 'ceiling', 'range',
+               'initial_descent_mach', 'initial_descent_rod',
+               'descent_ias', 'descent_rod',
+               'approach_ias', 'approach_rod', 'mcs',
+               'vat', 'landing_dist')
+    _text_fields = ('wtc', 'recat', 'apc')
+
+    def __init__(self, type, cp, section):
+        self.type = type.upper()
+        for name in self._fields:
+            value = None
+            try:
+                raw = cp.get(section, name)
+                if raw is not None and str(raw).strip() != '':
+                    value = float(raw)
+            except:
+                value = None
+            setattr(self, name, value)
+        for name in self._text_fields:
+            try:
+                setattr(self, name, str(cp.get(section, name)).strip())
+            except:
+                setattr(self, name, '')
+
+    def _mach_as_ias(self, mach, fl):
+        """El MACH del tramo, expresado como IAS al nivel dado."""
+        if mach is None:
+            return None
+        a = _pfdb_atmosphere()
+        return a.get_cas_from_tas(a.get_tas_from_mach(mach, fl * 100), fl * 100)
+
+    def _schedule(self, ias, mach, fl, why):
+        """(IAS, motivo) de volar 'ias' hasta el crossover y luego 'mach'.
+
+        Es como se vuela de verdad y como lo publica la base de datos: se
+        mantiene la IAS mientras sea la mas restrictiva y a partir del
+        crossover manda el MACH. El motivo dice cual de los dos ha mandado,
+        que es justo lo que no se puede deducir mirando la cifra.
+        """
+        m_ias = self._mach_as_ias(mach, fl)
+        if ias is None:
+            return (m_ias, IAS_WHY_MCH if m_ias is not None else None)
+        if m_ias is None:
+            return (ias, why)
+        if m_ias < ias:
+            return (m_ias, IAS_WHY_MCH)
+        return (ias, why)
+
+    def std_ias(self, fl, phase):
+        """(IAS objetivo en kt, motivo) para el nivel y la fase.
+
+        phase: 'climb', 'descent' o 'level'. Devuelve (None, None) si el tipo
+        no trae datos para ese tramo.
+        """
+        if phase == 'climb':
+            if fl <= self.initial_climb_top:
+                return (self.initial_climb_ias, IAS_WHY_CLB)
+            if fl <= self.climb150_top:
+                ias = self.climb150_ias
+            else:
+                # Por encima de FL240 la base de datos da MACH, pero el avion no
+                # pasa a MACH hasta el crossover: hasta ahi sigue mandando la IAS
+                # del ultimo tramo. De eso se encarga el min() de _schedule.
+                ias = self.climb240_ias or self.climb150_ias
+            return self._schedule(ias, self.mach_climb, fl, IAS_WHY_CLB)
+        # Descenso y vuelo nivelado comparten tabla: por debajo del crucero lo
+        # que manda es el tramo en el que esta el avion, no si baja o se
+        # mantiene. Antes un avion nivelado en TMA cogia la tabla de crucero
+        # de BADA, que no baja de FL30, y se quedaba a 200 kt a 1000 ft.
+        if fl <= self.approach_top:
+            return (self.approach_ias, IAS_WHY_APP)
+        ias = self.descent_ias  # por encima de FL240 manda el crossover (ver arriba)
+        if phase == 'level':
+            mach = self.cruise_mach
+            why = IAS_WHY_CRZ
+        else:
+            mach = self.initial_descent_mach
+            why = IAS_WHY_DES
+        return self._schedule(ias, mach, fl, why)
+
+    def std_rocd(self, fl, phase):
+        """ROC/ROD (ft/min, siempre positivo) del tramo, o None."""
+        if phase == 'climb':
+            if fl <= self.initial_climb_top:
+                return self.initial_climb_roc
+            if fl <= self.climb150_top:
+                return self.climb150_roc
+            if fl <= self.climb240_top:
+                return self.climb240_roc
+            return self.mach_climb_roc
+        if fl <= self.approach_top:
+            return self.approach_rod
+        if fl <= self.climb240_top:
+            return self.descent_rod
+        return self.initial_descent_rod
+
+
+def load_pfdb(filename=PFDB_FILE):
+    """Carga atc_pfdb.txt. Si no existe no pasa nada: se vuela con BADA."""
+    global pfdb_types, pfdb_equiv
+    pfdb_types = {}
+    pfdb_equiv = {}
+    cp = ConfigParser.ConfigParser()
+    datos = None
+    for ruta in (filename, "../" + filename):
+        try:
+            datos = open(ruta, "rb").read()
+            break
+        except IOError:
+            continue
+    if datos is None:
+        logging.info("No hay fichero %s: se usan solo las tablas de BADA" % filename)
+        return
+    # El fichero ESTA. A partir de aqui cualquier problema se dice como lo que
+    # es: antes un error de lectura se reportaba como "no hay fichero" y mandaba
+    # a buscar el fallo donde no estaba.
+    if "\x00" in datos:
+        logging.error("%s tiene bytes nulos: esta escrito en UTF-16, no en texto "
+                      "plano. Suele pasar al generarlo con '>>' desde PowerShell. "
+                      "Se vuela solo con BADA hasta que se convierta." % ruta)
+        return
+    try:
+        cp.readfp(StringIO(datos))
+    except Exception, e:
+        logging.error("%s existe pero no se puede leer (%s). Se vuela solo con "
+                      "BADA." % (ruta, e))
+        return
+    for section in cp.sections():
+        if section.lower() == 'equivalences':
+            continue
+        try:
+            pfdb_types[section.upper()] = ATCPerformance(section, cp, section)
+        except:
+            logging.warning("No se pudo leer el tipo %s de %s" % (section, filename), exc_info=True)
+    if cp.has_section('equivalences'):
+        for master, tl in cp.items('equivalences'):
+            for t in tl.split(","):
+                t = t.strip().upper()
+                if t != "":
+                    pfdb_equiv[t] = master.upper()
+    logging.info("ATC PFDB: %d tipos, %d equivalencias" % (len(pfdb_types), len(pfdb_equiv)))
+
+
+def get_pfdb(type):
+    """Datos PFDB del tipo (o de su equivalente), o None si no los hay."""
+    if type is None:
+        return None
+    type = type.upper()
+    if type in pfdb_types:
+        return pfdb_types[type]
+    master = pfdb_equiv.get(type)
+    if master is not None and master in pfdb_types:
+        return pfdb_types[master]
+    return None
 
 
 class Performance:
@@ -80,6 +280,9 @@ class Performance:
         self.max_tas = int(data[7])
         self.tma_tas = int(data[8])
         self.app_tas = int(data[9])
+        # Velocidades de la ATC Performance Database, si el tipo las tiene.
+        # None = el tipo no esta en atc_pfdb.txt y se vuela con BADA.
+        self.pfdb = get_pfdb(self.type)
         self.bada = False  # Initially consider BADA info is not available
         
         if not use_bada:
@@ -375,6 +578,7 @@ try:
 except:
     acft_cp.readfp(open("../"+AIRCRAFT_FILE, "r"))
 load_equiv()
+load_pfdb()
 
         
 if __name__ == '__main__':

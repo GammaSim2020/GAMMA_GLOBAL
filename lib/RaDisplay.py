@@ -1511,6 +1511,18 @@ class RaDisplay(object):
         except:
             pass
 
+    def track_intensity(self):
+        """Brillo que le corresponde a una pista con los ajustes actuales.
+
+        Las pistas se creaban siempre con intensidad 1.0, asi que una que
+        apareciese despues de mover los sliders salia a brillo maximo junto
+        a las demas atenuadas, hasta que se volviese a tocar el slider.
+        """
+        try:
+            return self.intensity["GLOBAL"] * self.intensity["TRACKS"]
+        except (AttributeError, KeyError, TypeError):
+            return 1.0
+
     def set_element_intensity(self, v):
         """Changes the brightness of radar elements"""
 
