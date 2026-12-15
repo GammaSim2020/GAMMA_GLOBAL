@@ -395,6 +395,39 @@ class Performance:
                 0,
                 0)
 
+    def usar_pfdb(self, type):
+        """Engancha la ficha PFDB de 'type' y los datos de resumen que la base
+        publica con ese mismo significado. Devuelve True si habia ficha.
+
+        Hace falta sobre todo cuando el tipo NO esta en Modelos_avo.txt: ahi
+        GAMMA lo vuela con un sustituto por categoria de estela (un CRJX como
+        A320, un A359 como B743), pero la ficha que le toca es la SUYA.
+
+        Lo que NO se copia, y conviene que siga sin copiarse:
+
+        - 'wtc'. Modelos_avo.txt marca los helicopteros con '*L' / '*M' y GAMMA
+          los trata aparte por esa marca (HELI_WVC en Aircraft.py: no aplica la
+          toma por debajo de 10 ft, suben sin estar en FLYING, operan en campos
+          sin pista IFR). La base publica la categoria OACI pelada, 'L' o 'M',
+          asi que copiarla convertiria un EC35 en una avioneta.
+
+        - 'max_tas'. La base da la TAS de crucero, que no es la maxima.
+        """
+        pf = get_pfdb(type)
+        if pf is None:
+            return False
+        self.pfdb = pf
+        if pf.ceiling:
+            # El techo si es el mismo dato, y es el que limita la autorizacion
+            # de nivel (Aircraft.set_cfl). Hoy un A359 vuela con el techo del
+            # B743 y un C172 con FL150, al que no llega.
+            self.max_fl = int(pf.ceiling)
+        if pf.cruise_tas:
+            self.cruise_tas = int(pf.cruise_tas)
+            if self.max_tas < self.cruise_tas:
+                self.max_tas = self.cruise_tas
+        return True
+
     def get_climb_perf(self, level):
         # return (self.interpolate(self.climb_tas_table, level),
         #        self.interpolate(self.climb_roc_low_table, level),

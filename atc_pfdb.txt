@@ -29,6 +29,41 @@
 # la seccion del mismo nombre de Modelos_avo.txt.
 # -----------------------------------------------------------------------------
 
+#
+# GENERADO por pfdb_download.py el 15-12-2026 a partir de la base de
+# datos de EUROCONTROL. No editar a mano: lo que se corrija aqui lo
+# pisa la siguiente ejecucion. Las correcciones van en
+# pfdb_correcciones.txt, con su motivo.
+# Las equivalencias del final SI se conservan entre ejecuciones.
+
+[A109]
+# Take-off
+wtc = L
+recat = Light
+mtow = 3000
+# Initial climb (to 5000ft)
+initial_climb_ias = 90
+initial_climb_roc = 1900
+# Climb (to FL150)
+climb150_ias = 100
+climb150_roc = 1000
+# Climb (to FL240)
+climb240_ias = 100
+climb240_roc = 1000
+# Cruise
+cruise_tas = 140
+ceiling = 196
+range = 521
+# Descent (to FL100)
+descent_ias = 130
+descent_rod = 1000
+# Approach
+approach_ias = 100
+approach_rod = 1000
+# Landing
+vat = 40
+apc = A
+
 [A20N]
 # Take-off
 v2 = 145
@@ -68,11 +103,605 @@ vat = 135
 landing_dist = 1650
 apc = C
 
-[equivalences]
-# tipo_con_datos: tipos que usan esos datos
-A20N:A319,A320,B733,B738
-AT75:AT72,AT76
-P28A:PA28
+[A21N]
+# Take-off
+v2 = 145
+takeoff_dist = 2150
+wtc = M
+recat = Upper Medium
+mtow = 97000
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 2000
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 1500
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 1200
+# MACH climb
+mach_climb = 0.78
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 450
+cruise_mach = 0.78
+ceiling = 390
+range = 4000
+# Initial Descent (to FL240)
+initial_descent_mach = 0.78
+initial_descent_rod = 1500
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 2500
+# Approach
+approach_ias = 250
+approach_rod = 1300
+mcs = 210
+# Landing
+vat = 140
+landing_dist = 1850
+apc = C
+
+[A306]
+# Take-off
+v2 = 160
+takeoff_dist = 2240
+wtc = H
+recat = Lower Heavy
+mtow = 171700
+# Initial climb (to 5000ft)
+initial_climb_ias = 190
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 3200
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 2500
+# MACH climb
+mach_climb = 0.78
+mach_climb_roc = 800
+# Cruise
+cruise_tas = 470
+cruise_mach = 0.79
+ceiling = 370
+range = 4150
+# Initial Descent (to FL240)
+initial_descent_mach = 0.78
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 2000
+# Approach
+approach_ias = 240
+approach_rod = 1500
+mcs = 220
+# Landing
+vat = 139
+landing_dist = 1532
+apc = C
+
+[A318]
+# Take-off
+v2 = 135
+takeoff_dist = 1400
+wtc = M
+recat = Upper Medium
+mtow = 59000
+# Initial climb (to 5000ft)
+initial_climb_ias = 165
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2000
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 2000
+# MACH climb
+mach_climb = 0.76
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 460
+cruise_mach = 0.79
+ceiling = 390
+range = 1500
+# Initial Descent (to FL240)
+initial_descent_mach = 0.76
+initial_descent_rod = 800
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 3500
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 210
+# Landing
+vat = 125
+landing_dist = 1300
+apc = C
+
+[A319]
+# Take-off
+v2 = 135
+takeoff_dist = 1750
+wtc = M
+recat = Upper Medium
+mtow = 64000
+# Initial climb (to 5000ft)
+initial_climb_ias = 165
+initial_climb_roc = 2500
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2200
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 1500
+# MACH climb
+mach_climb = 0.78
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 450
+cruise_mach = 0.79
+ceiling = 390
+range = 1800
+# Initial Descent (to FL240)
+initial_descent_mach = 0.78
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 3500
+# Approach
+approach_ias = 230
+approach_rod = 1500
+mcs = 210
+# Landing
+vat = 130
+landing_dist = 1350
+apc = C
+
+[A320]
+# Take-off
+v2 = 145
+takeoff_dist = 2190
+wtc = M
+recat = Upper Medium
+mtow = 73900
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 2500
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2000
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 1400
+# MACH climb
+mach_climb = 0.78
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 450
+cruise_mach = 0.79
+ceiling = 390
+range = 2700
+# Initial Descent (to FL240)
+initial_descent_mach = 0.78
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 3500
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 210
+# Landing
+vat = 137
+landing_dist = 1440
+apc = C
+
+[A321]
+# Take-off
+v2 = 145
+takeoff_dist = 2210
+wtc = M
+recat = Upper Medium
+mtow = 83000
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 2500
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2000
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 1800
+# MACH climb
+mach_climb = 0.78
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 450
+cruise_mach = 0.79
+ceiling = 410
+range = 2350
+# Initial Descent (to FL240)
+initial_descent_mach = 0.78
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 2500
+# Approach
+approach_ias = 225
+approach_rod = 1500
+mcs = 210
+# Landing
+vat = 141
+landing_dist = 1600
+apc = C
+
+[A332]
+# Take-off
+v2 = 145
+takeoff_dist = 2300
+wtc = H
+recat = Upper Heavy
+mtow = 230000
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 2000
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 2200
+# MACH climb
+mach_climb = 0.80
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 470
+cruise_mach = 0.81
+ceiling = 410
+range = 6750
+# Initial Descent (to FL240)
+initial_descent_mach = 0.80
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 3000
+# Approach
+approach_ias = 230
+approach_rod = 1600
+mcs = 200
+# Landing
+vat = 140
+landing_dist = 1800
+apc = C
+
+[A333]
+# Take-off
+v2 = 145
+takeoff_dist = 2300
+wtc = H
+recat = Upper Heavy
+mtow = 230000
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 2000
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2000
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 1300
+# MACH climb
+mach_climb = 0.80
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 475
+cruise_mach = 0.81
+ceiling = 410
+range = 5650
+# Initial Descent (to FL240)
+initial_descent_mach = 0.81
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 3000
+# Approach
+approach_ias = 220
+approach_rod = 1500
+mcs = 200
+# Landing
+vat = 140
+landing_dist = 1700
+apc = C
+
+[A342]
+# Take-off
+v2 = 145
+takeoff_dist = 2765
+wtc = H
+recat = Upper Heavy
+mtow = 275000
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 1500
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 1200
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 1000
+# MACH climb
+mach_climb = 0.81
+mach_climb_roc = 700
+# Cruise
+cruise_tas = 490
+cruise_mach = 0.82
+ceiling = 410
+range = 8000
+# Initial Descent (to FL240)
+initial_descent_mach = 0.81
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 2000
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 210
+# Landing
+vat = 150
+landing_dist = 1765
+apc = D
+
+[A343]
+# Take-off
+v2 = 145
+takeoff_dist = 2765
+wtc = H
+recat = Upper Heavy
+mtow = 275000
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 1400
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 1500
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 1000
+# MACH climb
+mach_climb = 0.80
+mach_climb_roc = 700
+# Cruise
+cruise_tas = 490
+cruise_mach = 0.82
+ceiling = 410
+range = 7200
+# Initial Descent (to FL240)
+initial_descent_mach = 0.81
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 2000
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 210
+# Landing
+vat = 150
+landing_dist = 1830
+apc = D
+
+[A346]
+# Take-off
+v2 = 145
+takeoff_dist = 3140
+wtc = H
+recat = Upper Heavy
+mtow = 368000
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 1500
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 1200
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 1000
+# MACH climb
+mach_climb = 0.81
+mach_climb_roc = 800
+# Cruise
+cruise_tas = 480
+cruise_mach = 0.82
+ceiling = 410
+range = 7750
+# Initial Descent (to FL240)
+initial_descent_mach = 0.81
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 2000
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 210
+# Landing
+vat = 155
+landing_dist = 2000
+apc = D
+
+[A359]
+# Take-off
+v2 = 150
+takeoff_dist = 888
+wtc = H
+recat = Upper Heavy
+mtow = 268000
+# Initial climb (to 5000ft)
+initial_climb_ias = 220
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 300
+climb150_roc = 2300
+# Climb (to FL240)
+climb240_ias = 300
+climb240_roc = 1600
+# MACH climb
+mach_climb = 0.82
+mach_climb_roc = 1400
+# Cruise
+cruise_tas = 490
+cruise_mach = 0.85
+ceiling = 430
+range = 8100
+# Initial Descent (to FL240)
+initial_descent_mach = 0.85
+initial_descent_rod = 1500
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 3000
+# Approach
+approach_ias = 240
+approach_rod = 1500
+mcs = 220
+# Landing
+vat = 140
+landing_dist = 888
+apc = C
+
+[A388]
+# Take-off
+v2 = 150
+takeoff_dist = 2970
+wtc = J
+recat = Super Heavy
+mtow = 560000
+# Initial climb (to 5000ft)
+initial_climb_ias = 190
+initial_climb_roc = 1500
+# Climb (to FL150)
+climb150_ias = 320
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 320
+climb240_roc = 1300
+# MACH climb
+mach_climb = 0.83
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 520
+cruise_mach = 0.85
+ceiling = 430
+range = 8000
+# Initial Descent (to FL240)
+initial_descent_mach = 0.83
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 300
+descent_rod = 2000
+# Approach
+approach_ias = 250
+approach_rod = 1000
+mcs = 230
+# Landing
+vat = 140
+landing_dist = 2010
+apc = C
+
+[AS32]
+# Take-off
+wtc = M
+recat = Light
+mtow = 9350
+# Initial climb (to 5000ft)
+initial_climb_ias = 80
+initial_climb_roc = 1500
+# Climb (to FL150)
+climb150_ias = 80
+climb150_roc = 700
+# Climb (to FL240)
+climb240_ias = 80
+climb240_roc = 700
+# Cruise
+cruise_tas = 140
+ceiling = 170
+range = 460
+# Descent (to FL100)
+descent_ias = 130
+descent_rod = 1000
+# Approach
+approach_ias = 90
+approach_rod = 1000
+# Landing
+vat = 40
+apc = A
+
+[AT43]
+# Take-off
+v2 = 110
+takeoff_dist = 1100
+wtc = M
+recat = Lower Medium
+mtow = 16700
+# Initial climb (to 5000ft)
+initial_climb_ias = 140
+initial_climb_roc = 1000
+# Climb (to FL150)
+climb150_ias = 210
+climb150_roc = 1000
+# Climb (to FL240)
+climb240_ias = 210
+climb240_roc = 1000
+# Cruise
+cruise_tas = 255
+ceiling = 250
+range = 1700
+# Descent (to FL100)
+descent_ias = 240
+descent_rod = 1500
+# Approach
+approach_ias = 200
+approach_rod = 1500
+mcs = 170
+# Landing
+vat = 120
+landing_dist = 1000
+apc = B
+
+[AT72]
+# Take-off
+v2 = 110
+takeoff_dist = 1500
+wtc = M
+recat = Lower Medium
+mtow = 21500
+# Initial climb (to 5000ft)
+initial_climb_ias = 140
+initial_climb_roc = 1500
+# Climb (to FL150)
+climb150_ias = 210
+climb150_roc = 1000
+# Climb (to FL240)
+climb240_ias = 210
+climb240_roc = 1000
+# Cruise
+cruise_tas = 275
+ceiling = 250
+range = 1500
+# Descent (to FL100)
+descent_ias = 260
+descent_rod = 1500
+# Approach
+approach_ias = 200
+approach_rod = 1500
+mcs = 170
+# Landing
+vat = 120
+landing_dist = 1100
+apc = B
+
 [AT75]
 # Take-off
 v2 = 110
@@ -104,6 +733,2406 @@ mcs = 175
 vat = 120
 landing_dist = 1100
 apc = B
+
+[B06]
+# Take-off
+wtc = L
+recat = Light
+mtow = 1451
+# Initial climb (to 5000ft)
+initial_climb_ias = 60
+initial_climb_roc = 1350
+# Cruise
+cruise_tas = 120
+ceiling = 135
+range = 374
+# Descent (to FL100)
+descent_ias = 120
+descent_rod = 1100
+# Approach
+approach_ias = 80
+approach_rod = 1000
+# Landing
+vat = 40
+apc = A
+
+[B38M]
+# Take-off
+v2 = 145
+takeoff_dist = 2500
+wtc = M
+recat = Upper Medium
+mtow = 82600
+# Initial climb (to 5000ft)
+initial_climb_ias = 165
+initial_climb_roc = 2500
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2300
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 2000
+# MACH climb
+mach_climb = 0.78
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 453
+cruise_mach = 0.79
+ceiling = 410
+range = 3550
+# Initial Descent (to FL240)
+initial_descent_mach = 0.78
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 3500
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 215
+# Landing
+vat = 145
+landing_dist = 1500
+apc = D
+
+[B412]
+# Take-off
+wtc = L
+recat = Light
+mtow = 5397
+# Initial climb (to 5000ft)
+initial_climb_ias = 80
+initial_climb_roc = 1300
+# Climb (to FL150)
+climb150_ias = 100
+climb150_roc = 800
+# Climb (to FL240)
+climb240_ias = 100
+climb240_roc = 800
+# Cruise
+cruise_tas = 125
+ceiling = 200
+range = 402
+# Initial Descent (to FL240)
+initial_descent_mach = 120.00
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 120
+descent_rod = 1000
+# Approach
+approach_ias = 60
+approach_rod = 800
+# Landing
+vat = 40
+apc = A
+
+[B733]
+# Take-off
+v2 = 140
+takeoff_dist = 1600
+wtc = M
+recat = Lower Medium
+mtow = 56470
+# Initial climb (to 5000ft)
+initial_climb_ias = 165
+initial_climb_roc = 2500
+# Climb (to FL150)
+climb150_ias = 270
+climb150_roc = 2000
+# Climb (to FL240)
+climb240_ias = 270
+climb240_roc = 1400
+# MACH climb
+mach_climb = 0.70
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 429
+cruise_mach = 0.74
+ceiling = 370
+range = 1600
+# Initial Descent (to FL240)
+initial_descent_mach = 0.70
+initial_descent_rod = 800
+# Descent (to FL100)
+descent_ias = 280
+descent_rod = 3500
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 210
+# Landing
+vat = 132
+landing_dist = 1400
+apc = C
+
+[B734]
+# Take-off
+v2 = 150
+takeoff_dist = 2000
+wtc = M
+recat = Lower Medium
+mtow = 62820
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 270
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 270
+climb240_roc = 2000
+# MACH climb
+mach_climb = 0.70
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 430
+cruise_mach = 0.74
+ceiling = 370
+range = 2100
+# Initial Descent (to FL240)
+initial_descent_mach = 0.74
+initial_descent_rod = 1500
+# Descent (to FL100)
+descent_ias = 280
+descent_rod = 3500
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 210
+# Landing
+vat = 139
+landing_dist = 1500
+apc = C
+
+[B735]
+# Take-off
+v2 = 139
+takeoff_dist = 1500
+wtc = M
+recat = Lower Medium
+mtow = 52390
+# Initial climb (to 5000ft)
+initial_climb_ias = 165
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 270
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 270
+climb240_roc = 1800
+# MACH climb
+mach_climb = 0.70
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 430
+cruise_mach = 0.74
+ceiling = 370
+range = 1600
+# Initial Descent (to FL240)
+initial_descent_mach = 0.74
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 280
+descent_rod = 3500
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 210
+# Landing
+vat = 128
+landing_dist = 1400
+apc = C
+
+[B737]
+# Take-off
+v2 = 150
+takeoff_dist = 1800
+wtc = M
+recat = Upper Medium
+mtow = 66320
+# Initial climb (to 5000ft)
+initial_climb_ias = 165
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 280
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 280
+climb240_roc = 2500
+# MACH climb
+mach_climb = 0.74
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 460
+cruise_mach = 0.78
+ceiling = 410
+range = 2500
+# Initial Descent (to FL240)
+initial_descent_mach = 0.76
+initial_descent_rod = 800
+# Descent (to FL100)
+descent_ias = 280
+descent_rod = 3500
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 190
+# Landing
+vat = 137
+landing_dist = 1400
+apc = C
+
+[B738]
+# Take-off
+v2 = 145
+takeoff_dist = 2300
+wtc = M
+recat = Upper Medium
+mtow = 70530
+# Initial climb (to 5000ft)
+initial_climb_ias = 165
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2000
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 2000
+# MACH climb
+mach_climb = 0.78
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 460
+cruise_mach = 0.79
+ceiling = 410
+range = 2000
+# Initial Descent (to FL240)
+initial_descent_mach = 0.78
+initial_descent_rod = 800
+# Descent (to FL100)
+descent_ias = 280
+descent_rod = 3500
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 210
+# Landing
+vat = 147
+landing_dist = 1600
+apc = D
+
+[B739]
+# Take-off
+v2 = 149
+takeoff_dist = 2300
+wtc = M
+recat = Upper Medium
+mtow = 79015
+# Initial climb (to 5000ft)
+initial_climb_ias = 165
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2000
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 2000
+# MACH climb
+mach_climb = 0.72
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 460
+cruise_mach = 0.78
+ceiling = 410
+range = 2745
+# Initial Descent (to FL240)
+initial_descent_mach = 0.79
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 280
+descent_rod = 3500
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 210
+# Landing
+vat = 150
+landing_dist = 1700
+apc = D
+
+[B752]
+# Take-off
+v2 = 145
+takeoff_dist = 1900
+wtc = M
+recat = Lower Heavy
+mtow = 115680
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 3500
+# Climb (to FL150)
+climb150_ias = 300
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 300
+climb240_roc = 2000
+# MACH climb
+mach_climb = 0.78
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 470
+cruise_mach = 0.80
+ceiling = 420
+range = 3900
+# Initial Descent (to FL240)
+initial_descent_mach = 0.80
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 270
+descent_rod = 3500
+# Approach
+approach_ias = 220
+approach_rod = 1500
+mcs = 210
+# Landing
+vat = 130
+landing_dist = 1400
+apc = C
+
+[B763]
+# Take-off
+v2 = 160
+takeoff_dist = 2900
+wtc = H
+recat = Lower Heavy
+mtow = 186880
+# Initial climb (to 5000ft)
+initial_climb_ias = 190
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 2000
+# MACH climb
+mach_climb = 0.72
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 460
+cruise_mach = 0.80
+ceiling = 450
+range = 6105
+# Initial Descent (to FL240)
+initial_descent_mach = 0.72
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 3000
+# Approach
+approach_ias = 230
+approach_rod = 1500
+mcs = 220
+# Landing
+vat = 140
+landing_dist = 1800
+apc = C
+
+[B764]
+# Take-off
+v2 = 160
+takeoff_dist = 2900
+wtc = H
+recat = Lower Heavy
+mtow = 204120
+# Initial climb (to 5000ft)
+initial_climb_ias = 190
+initial_climb_roc = 2500
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2200
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 1800
+# MACH climb
+mach_climb = 0.72
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 460
+cruise_mach = 0.80
+ceiling = 450
+range = 5645
+# Initial Descent (to FL240)
+initial_descent_mach = 0.72
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 3000
+# Approach
+approach_ias = 230
+approach_rod = 1500
+mcs = 220
+# Landing
+vat = 150
+landing_dist = 1800
+apc = D
+
+[B772]
+# Take-off
+v2 = 170
+takeoff_dist = 2900
+wtc = H
+recat = Upper Heavy
+mtow = 247210
+# Initial climb (to 5000ft)
+initial_climb_ias = 200
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 300
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 300
+climb240_roc = 2000
+# MACH climb
+mach_climb = 0.83
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 480
+cruise_mach = 0.84
+ceiling = 430
+range = 5210
+# Initial Descent (to FL240)
+initial_descent_mach = 0.75
+initial_descent_rod = 800
+# Descent (to FL100)
+descent_ias = 300
+descent_rod = 3000
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 240
+# Landing
+vat = 140
+landing_dist = 1700
+apc = C
+
+[B77L]
+# Take-off
+v2 = 123
+takeoff_dist = 2970
+wtc = H
+recat = Upper Heavy
+mtow = 347500
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 2500
+# Climb (to FL150)
+climb150_ias = 280
+climb150_roc = 2000
+# Climb (to FL240)
+climb240_ias = 280
+climb240_roc = 1500
+# MACH climb
+mach_climb = 0.83
+mach_climb_roc = 2000
+# Cruise
+cruise_tas = 490
+cruise_mach = 0.84
+ceiling = 431
+range = 9380
+# Initial Descent (to FL240)
+initial_descent_mach = 0.84
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 240
+descent_rod = 3000
+# Approach
+approach_ias = 210
+approach_rod = 2000
+mcs = 240
+# Landing
+vat = 140
+landing_dist = 1700
+apc = C
+
+[B77W]
+# Take-off
+v2 = 168
+takeoff_dist = 3000
+wtc = H
+recat = Upper Heavy
+mtow = 351500
+# Initial climb (to 5000ft)
+initial_climb_ias = 200
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 300
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 300
+climb240_roc = 2000
+# MACH climb
+mach_climb = 0.83
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 490
+cruise_mach = 0.84
+ceiling = 430
+range = 7930
+# Initial Descent (to FL240)
+initial_descent_mach = 0.84
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 300
+descent_rod = 3000
+# Approach
+approach_ias = 240
+approach_rod = 1500
+mcs = 250
+# Landing
+vat = 149
+landing_dist = 1800
+apc = D
+
+[B788]
+# Take-off
+v2 = 165
+takeoff_dist = 2820
+wtc = H
+recat = Upper Heavy
+mtow = 228000
+# Initial climb (to 5000ft)
+initial_climb_ias = 190
+initial_climb_roc = 2700
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2000
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 1500
+# MACH climb
+mach_climb = 0.79
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 470
+cruise_mach = 0.85
+ceiling = 430
+range = 8000
+# Initial Descent (to FL240)
+initial_descent_mach = 0.84
+initial_descent_rod = 2600
+# Descent (to FL100)
+descent_ias = 300
+descent_rod = 2800
+# Approach
+approach_ias = 240
+approach_rod = 1500
+mcs = 220
+# Landing
+vat = 140
+landing_dist = 1520
+apc = C
+
+[B789]
+# Take-off
+v2 = 165
+takeoff_dist = 2800
+wtc = H
+recat = Upper Heavy
+mtow = 254011
+# Initial climb (to 5000ft)
+initial_climb_ias = 190
+initial_climb_roc = 2700
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2000
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 1500
+# MACH climb
+mach_climb = 0.84
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 490
+cruise_mach = 0.85
+ceiling = 430
+range = 7565
+# Initial Descent (to FL240)
+initial_descent_mach = 0.85
+initial_descent_rod = 2500
+# Descent (to FL100)
+descent_ias = 300
+descent_rod = 2500
+# Approach
+approach_ias = 240
+approach_rod = 1500
+mcs = 210
+# Landing
+vat = 150
+landing_dist = 1520
+apc = C
+
+[BCS3]
+# Take-off
+v2 = 165
+takeoff_dist = 1890
+wtc = M
+recat = Lower Medium
+mtow = 69900
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 3100
+# Climb (to FL150)
+climb150_ias = 280
+climb150_roc = 2600
+# Climb (to FL240)
+climb240_ias = 280
+climb240_roc = 1800
+# MACH climb
+mach_climb = 0.76
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 445
+cruise_mach = 0.78
+ceiling = 410
+range = 3350
+# Initial Descent (to FL240)
+initial_descent_mach = 0.77
+initial_descent_rod = 1500
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 2200
+# Approach
+approach_ias = 210
+approach_rod = 1700
+mcs = 190
+# Landing
+vat = 140
+landing_dist = 1448
+apc = C
+
+[BE20]
+# Take-off
+v2 = 115
+takeoff_dist = 570
+wtc = L
+recat = Light
+mtow = 5670
+# Initial climb (to 5000ft)
+initial_climb_ias = 145
+initial_climb_roc = 2000
+# Climb (to FL150)
+climb150_ias = 230
+climb150_roc = 1000
+# Climb (to FL240)
+climb240_ias = 230
+climb240_roc = 1000
+# Cruise
+cruise_tas = 260
+cruise_mach = 0.48
+ceiling = 350
+range = 1600
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 1500
+# Approach
+approach_ias = 180
+approach_rod = 1500
+mcs = 110
+# Landing
+vat = 100
+landing_dist = 540
+apc = B
+
+[BE40]
+# Take-off
+v2 = 130
+takeoff_dist = 1200
+wtc = M
+recat = Light
+mtow = 7300
+# Initial climb (to 5000ft)
+initial_climb_ias = 160
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 2000
+# MACH climb
+mach_climb = 0.74
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 420
+cruise_mach = 0.80
+ceiling = 450
+range = 1500
+# Initial Descent (to FL240)
+initial_descent_mach = 0.72
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 2000
+# Approach
+approach_ias = 200
+approach_rod = 1500
+mcs = 140
+# Landing
+vat = 120
+landing_dist = 1100
+apc = B
+
+[BE9L]
+# Take-off
+v2 = 100
+takeoff_dist = 700
+wtc = L
+recat = Light
+mtow = 4581
+# Initial climb (to 5000ft)
+initial_climb_ias = 130
+initial_climb_roc = 1500
+# Climb (to FL150)
+climb150_ias = 200
+climb150_roc = 1000
+# Climb (to FL240)
+climb240_ias = 200
+climb240_roc = 1000
+# Cruise
+cruise_tas = 220
+cruise_mach = 0.39
+ceiling = 290
+range = 1150
+# Descent (to FL100)
+descent_ias = 240
+descent_rod = 1000
+# Approach
+approach_ias = 130
+approach_rod = 1000
+mcs = 90
+# Landing
+vat = 105
+landing_dist = 380
+apc = B
+
+[C152]
+# Take-off
+v2 = 60
+takeoff_dist = 220
+wtc = L
+recat = Light
+mtow = 760
+# Initial climb (to 5000ft)
+initial_climb_ias = 85
+initial_climb_roc = 500
+# Cruise
+cruise_tas = 100
+ceiling = 147
+range = 315
+# Descent (to FL100)
+descent_ias = 100
+descent_rod = 500
+# Approach
+approach_ias = 80
+approach_rod = 500
+# Landing
+vat = 55
+landing_dist = 170
+apc = A
+
+[C172]
+# Take-off
+v2 = 60
+takeoff_dist = 300
+wtc = L
+recat = Light
+mtow = 1050
+# Initial climb (to 5000ft)
+initial_climb_ias = 90
+initial_climb_roc = 400
+# Cruise
+cruise_tas = 115
+ceiling = 130
+range = 430
+# Descent (to FL100)
+descent_ias = 120
+descent_rod = 500
+# Approach
+approach_ias = 110
+approach_rod = 500
+# Landing
+vat = 65
+landing_dist = 160
+apc = A
+
+[C212]
+# Take-off
+v2 = 100
+takeoff_dist = 900
+wtc = M
+recat = Light
+mtow = 7700
+# Initial climb (to 5000ft)
+initial_climb_ias = 130
+initial_climb_roc = 1000
+# Climb (to FL150)
+climb150_ias = 140
+climb150_roc = 500
+# Climb (to FL240)
+climb240_ias = 140
+climb240_roc = 500
+# Cruise
+cruise_tas = 170
+ceiling = 200
+range = 1400
+# Descent (to FL100)
+descent_ias = 170
+descent_rod = 800
+# Approach
+approach_ias = 170
+approach_rod = 800
+# Landing
+vat = 90
+landing_dist = 500
+apc = A
+
+[C25A]
+# Take-off
+v2 = 120
+takeoff_dist = 1024
+wtc = L
+recat = Light
+mtow = 5670
+# Initial climb (to 5000ft)
+initial_climb_ias = 145
+initial_climb_roc = 3500
+# Climb (to FL150)
+climb150_ias = 230
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 230
+climb240_roc = 2200
+# MACH climb
+mach_climb = 0.62
+mach_climb_roc = 1800
+# Cruise
+cruise_tas = 418
+cruise_mach = 0.64
+ceiling = 410
+range = 1781
+# Initial Descent (to FL240)
+initial_descent_mach = 0.64
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 2000
+# Approach
+approach_ias = 220
+approach_rod = 1500
+mcs = 130
+# Landing
+vat = 110
+landing_dist = 908
+apc = B
+
+[C25B]
+# Take-off
+v2 = 110
+takeoff_dist = 969
+wtc = L
+recat = Light
+mtow = 6291
+# Initial climb (to 5000ft)
+initial_climb_ias = 150
+initial_climb_roc = 3500
+# Climb (to FL150)
+climb150_ias = 222
+climb150_roc = 3500
+# Climb (to FL240)
+climb240_ias = 222
+climb240_roc = 2500
+# MACH climb
+mach_climb = 0.56
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 415
+cruise_mach = 0.73
+ceiling = 450
+range = 2040
+# Initial Descent (to FL240)
+initial_descent_mach = 0.56
+initial_descent_rod = 2000
+# Descent (to FL100)
+descent_ias = 270
+descent_rod = 2000
+# Approach
+approach_ias = 200
+approach_rod = 1500
+mcs = 150
+# Landing
+vat = 108
+landing_dist = 844
+apc = B
+
+[C25C]
+# Take-off
+v2 = 116
+takeoff_dist = 1039
+wtc = M
+recat = Light
+mtow = 7761
+# Initial climb (to 5000ft)
+initial_climb_ias = 200
+initial_climb_roc = 3500
+# Climb (to FL150)
+climb150_ias = 240
+climb150_roc = 3500
+# Climb (to FL240)
+climb240_ias = 240
+climb240_roc = 2500
+# MACH climb
+mach_climb = 0.64
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 450
+cruise_mach = 0.74
+ceiling = 450
+range = 1920
+# Initial Descent (to FL240)
+initial_descent_mach = 0.74
+initial_descent_rod = 2000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 2000
+# Approach
+approach_ias = 200
+approach_rod = 1500
+mcs = 140
+# Landing
+vat = 110
+landing_dist = 896
+apc = B
+
+[C25M]
+# Take-off
+v2 = 111
+takeoff_dist = 991
+wtc = L
+recat = Light
+mtow = 4853
+# Initial climb (to 5000ft)
+initial_climb_ias = 200
+initial_climb_roc = 3700
+# Climb (to FL150)
+climb150_ias = 220
+climb150_roc = 3000
+# Climb (to FL240)
+climb240_ias = 220
+climb240_roc = 2500
+# MACH climb
+mach_climb = 0.55
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 400
+cruise_mach = 0.69
+ceiling = 410
+range = 1300
+# Initial Descent (to FL240)
+initial_descent_mach = 0.68
+initial_descent_rod = 2000
+# Descent (to FL100)
+descent_ias = 260
+descent_rod = 2000
+# Approach
+approach_ias = 200
+approach_rod = 1500
+mcs = 135
+# Landing
+vat = 105
+landing_dist = 789
+apc = B
+
+[C421]
+# Take-off
+v2 = 100
+takeoff_dist = 600
+wtc = L
+recat = Light
+mtow = 3100
+# Initial climb (to 5000ft)
+initial_climb_ias = 130
+initial_climb_roc = 1500
+# Climb (to FL150)
+climb150_ias = 150
+climb150_roc = 1000
+# Climb (to FL240)
+climb240_ias = 150
+climb240_roc = 1000
+# Cruise
+cruise_tas = 200
+ceiling = 310
+range = 1000
+# Descent (to FL100)
+descent_ias = 190
+descent_rod = 1000
+# Approach
+approach_ias = 190
+approach_rod = 1000
+# Landing
+vat = 95
+landing_dist = 750
+apc = B
+
+[C525]
+# Take-off
+v2 = 115
+takeoff_dist = 939
+wtc = L
+recat = Light
+mtow = 4717
+# Initial climb (to 5000ft)
+initial_climb_ias = 145
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 230
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 230
+climb240_roc = 1800
+# MACH climb
+mach_climb = 0.62
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 370
+cruise_mach = 0.63
+ceiling = 410
+range = 1485
+# Initial Descent (to FL240)
+initial_descent_mach = 0.66
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 2000
+# Approach
+approach_ias = 220
+approach_rod = 1500
+mcs = 130
+# Landing
+vat = 110
+landing_dist = 838
+apc = B
+
+[C550]
+# Take-off
+v2 = 115
+takeoff_dist = 1000
+wtc = L
+recat = Light
+mtow = 6850
+# Initial climb (to 5000ft)
+initial_climb_ias = 145
+initial_climb_roc = 2000
+# Climb (to FL150)
+climb150_ias = 240
+climb150_roc = 2000
+# Climb (to FL240)
+climb240_ias = 240
+climb240_roc = 1500
+# MACH climb
+mach_climb = 0.60
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 360
+cruise_mach = 0.63
+ceiling = 430
+range = 1900
+# Initial Descent (to FL240)
+initial_descent_mach = 0.67
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 3000
+# Approach
+approach_ias = 220
+approach_rod = 1500
+mcs = 150
+# Landing
+vat = 110
+landing_dist = 915
+apc = B
+
+[C560]
+# Take-off
+v2 = 105
+takeoff_dist = 963
+wtc = M
+recat = Light
+mtow = 7210
+# Initial climb (to 5000ft)
+initial_climb_ias = 135
+initial_climb_roc = 2500
+# Climb (to FL150)
+climb150_ias = 240
+climb150_roc = 2800
+# Climb (to FL240)
+climb240_ias = 240
+climb240_roc = 3000
+# MACH climb
+mach_climb = 0.72
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 430
+cruise_mach = 0.73
+ceiling = 450
+range = 2000
+# Initial Descent (to FL240)
+initial_descent_mach = 0.70
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 270
+descent_rod = 4000
+# Approach
+approach_ias = 230
+approach_rod = 1500
+mcs = 180
+# Landing
+vat = 110
+landing_dist = 890
+apc = B
+
+[C56X]
+# Take-off
+v2 = 115
+takeoff_dist = 1055
+wtc = M
+recat = Light
+mtow = 8709
+# Initial climb (to 5000ft)
+initial_climb_ias = 145
+initial_climb_roc = 2500
+# Climb (to FL150)
+climb150_ias = 270
+climb150_roc = 3000
+# Climb (to FL240)
+climb240_ias = 270
+climb240_roc = 2200
+# MACH climb
+mach_climb = 0.65
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 430
+cruise_mach = 0.73
+ceiling = 450
+range = 2000
+# Initial Descent (to FL240)
+initial_descent_mach = 0.70
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 270
+descent_rod = 3000
+# Approach
+approach_ias = 210
+approach_rod = 1000
+mcs = 180
+# Landing
+vat = 117
+landing_dist = 890
+apc = B
+
+[C650]
+# Take-off
+v2 = 125
+takeoff_dist = 1600
+wtc = M
+recat = Light
+mtow = 14060
+# Initial climb (to 5000ft)
+initial_climb_ias = 155
+initial_climb_roc = 4000
+# Climb (to FL150)
+climb150_ias = 300
+climb150_roc = 3000
+# Climb (to FL240)
+climb240_ias = 300
+climb240_roc = 3000
+# MACH climb
+mach_climb = 0.75
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 470
+cruise_mach = 0.80
+ceiling = 510
+range = 2200
+# Initial Descent (to FL240)
+initial_descent_mach = 0.75
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 300
+descent_rod = 4000
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 180
+# Landing
+vat = 130
+landing_dist = 900
+apc = C
+
+[C680]
+# Take-off
+v2 = 145
+takeoff_dist = 1200
+wtc = M
+recat = Light
+mtow = 13743
+# Initial climb (to 5000ft)
+initial_climb_ias = 240
+initial_climb_roc = 2500
+# Climb (to FL150)
+climb150_roc = 3500
+# Climb (to FL240)
+climb240_roc = 3500
+# MACH climb
+mach_climb = 0.76
+mach_climb_roc = 3500
+# Cruise
+cruise_tas = 460
+cruise_mach = 0.79
+ceiling = 470
+range = 2800
+# Initial Descent (to FL240)
+initial_descent_mach = 0.76
+initial_descent_rod = 3500
+# Descent (to FL100)
+descent_rod = 3500
+# Approach
+approach_ias = 230
+mcs = 170
+# Landing
+vat = 125
+landing_dist = 1200
+apc = C
+
+[CL2T]
+# Take-off
+v2 = 100
+takeoff_dist = 844
+wtc = M
+recat = Lower Medium
+mtow = 19890
+# Initial climb (to 5000ft)
+initial_climb_ias = 130
+initial_climb_roc = 1500
+# Climb (to FL150)
+climb150_ias = 150
+climb150_roc = 500
+# Climb (to FL240)
+climb240_ias = 150
+climb240_roc = 500
+# Cruise
+cruise_tas = 180
+ceiling = 180
+range = 1000
+# Descent (to FL100)
+descent_ias = 180
+descent_rod = 800
+# Approach
+approach_ias = 140
+approach_rod = 800
+# Landing
+vat = 105
+landing_dist = 674
+apc = B
+
+[CL30]
+# Take-off
+v2 = 140
+takeoff_dist = 1466
+wtc = M
+recat = Lower Medium
+mtow = 17622
+# Initial climb (to 5000ft)
+initial_climb_ias = 160
+initial_climb_roc = 4500
+# Climb (to FL150)
+climb150_ias = 260
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 260
+climb240_roc = 2200
+# MACH climb
+mach_climb = 0.79
+mach_climb_roc = 2500
+# Cruise
+cruise_tas = 470
+cruise_mach = 0.81
+ceiling = 450
+range = 3065
+# Initial Descent (to FL240)
+initial_descent_mach = 0.80
+initial_descent_rod = 1500
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 2500
+# Approach
+approach_ias = 200
+approach_rod = 1500
+mcs = 180
+# Landing
+vat = 125
+landing_dist = 792
+apc = C
+
+[CL35]
+# Take-off
+v2 = 140
+takeoff_dist = 1474
+wtc = M
+recat = Lower Medium
+mtow = 18416
+# Initial climb (to 5000ft)
+initial_climb_ias = 160
+initial_climb_roc = 4500
+# Climb (to FL150)
+climb150_ias = 260
+climb150_roc = 3500
+# Climb (to FL240)
+climb240_ias = 260
+climb240_roc = 2500
+# MACH climb
+mach_climb = 0.79
+mach_climb_roc = 2500
+# Cruise
+cruise_tas = 455
+cruise_mach = 0.80
+ceiling = 450
+range = 3200
+# Initial Descent (to FL240)
+initial_descent_mach = 0.80
+initial_descent_rod = 1500
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 2500
+# Approach
+approach_ias = 200
+approach_rod = 1500
+mcs = 180
+# Landing
+vat = 125
+landing_dist = 826
+apc = C
+
+[CN35]
+# Take-off
+v2 = 100
+takeoff_dist = 900
+wtc = M
+recat = Lower Medium
+mtow = 15100
+# Initial climb (to 5000ft)
+initial_climb_ias = 130
+initial_climb_roc = 1500
+# Climb (to FL150)
+climb150_ias = 170
+climb150_roc = 1200
+# Climb (to FL240)
+climb240_ias = 170
+climb240_roc = 1000
+# Cruise
+cruise_tas = 210
+ceiling = 265
+range = 2500
+# Descent (to FL100)
+descent_ias = 210
+descent_rod = 1500
+# Approach
+approach_ias = 170
+approach_rod = 1500
+# Landing
+vat = 110
+landing_dist = 600
+apc = B
+
+[CRJ2]
+# Take-off
+v2 = 135
+takeoff_dist = 1527
+wtc = M
+recat = Lower Medium
+mtow = 21523
+# Initial climb (to 5000ft)
+initial_climb_ias = 165
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 250
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 250
+climb240_roc = 1500
+# MACH climb
+mach_climb = 0.68
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 420
+cruise_mach = 0.74
+ceiling = 410
+range = 1000
+# Initial Descent (to FL240)
+initial_descent_mach = 0.70
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 3000
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 190
+# Landing
+vat = 140
+landing_dist = 1423
+apc = C
+
+[CRJ9]
+# Take-off
+v2 = 140
+takeoff_dist = 1770
+wtc = M
+recat = Lower Medium
+mtow = 38330
+# Initial climb (to 5000ft)
+initial_climb_ias = 165
+initial_climb_roc = 2500
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2000
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 1800
+# MACH climb
+mach_climb = 0.72
+mach_climb_roc = 1300
+# Cruise
+cruise_tas = 450
+cruise_mach = 0.78
+ceiling = 410
+range = 1550
+# Initial Descent (to FL240)
+initial_descent_mach = 0.72
+initial_descent_rod = 1500
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 3500
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 185
+# Landing
+vat = 135
+landing_dist = 1630
+apc = C
+
+[CRJX]
+# Take-off
+v2 = 155
+takeoff_dist = 1996
+wtc = M
+recat = Lower Medium
+mtow = 40824
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 280
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 280
+climb240_roc = 2000
+# MACH climb
+mach_climb = 0.77
+mach_climb_roc = 1700
+# Cruise
+cruise_tas = 440
+cruise_mach = 0.78
+ceiling = 410
+range = 1345
+# Initial Descent (to FL240)
+initial_descent_mach = 0.78
+initial_descent_rod = 1700
+# Descent (to FL100)
+descent_ias = 280
+descent_rod = 2100
+# Approach
+approach_ias = 250
+approach_rod = 1200
+mcs = 190
+# Landing
+vat = 130
+landing_dist = 1478
+apc = C
+
+[DA40]
+# Take-off
+v2 = 73
+takeoff_dist = 305
+wtc = L
+recat = Light
+mtow = 1200
+# Initial climb (to 5000ft)
+initial_climb_ias = 130
+initial_climb_roc = 700
+# Climb (to FL150)
+climb150_ias = 130
+climb150_roc = 500
+# Climb (to FL240)
+climb240_ias = 130
+# Cruise
+cruise_tas = 130
+ceiling = 160
+range = 830
+# Initial Descent (to FL240)
+initial_descent_mach = 150.00
+initial_descent_rod = 800
+# Descent (to FL100)
+descent_ias = 150
+descent_rod = 800
+# Approach
+approach_ias = 120
+approach_rod = 550
+mcs = 65
+# Landing
+vat = 80
+landing_dist = 700
+apc = A
+
+[DA42]
+# Take-off
+v2 = 85
+takeoff_dist = 733
+wtc = L
+recat = Light
+mtow = 1650
+# Initial climb (to 5000ft)
+initial_climb_ias = 140
+initial_climb_roc = 1700
+# Climb (to FL150)
+climb150_ias = 160
+climb150_roc = 950
+# Climb (to FL240)
+climb240_ias = 160
+# Cruise
+cruise_tas = 180
+ceiling = 180
+range = 1061
+# Initial Descent (to FL240)
+initial_descent_mach = 195.00
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 170
+descent_rod = 1500
+# Approach
+approach_ias = 120
+approach_rod = 1200
+mcs = 80
+# Landing
+vat = 75
+landing_dist = 618
+apc = A
+
+[DH8D]
+# Take-off
+v2 = 115
+takeoff_dist = 1300
+wtc = M
+recat = Lower Medium
+mtow = 28998
+# Initial climb (to 5000ft)
+initial_climb_ias = 150
+initial_climb_roc = 3500
+# Climb (to FL150)
+climb150_ias = 210
+climb150_roc = 1500
+# Climb (to FL240)
+climb240_ias = 210
+climb240_roc = 1200
+# Cruise
+cruise_tas = 360
+ceiling = 250
+range = 1300
+# Descent (to FL100)
+descent_ias = 270
+descent_rod = 1500
+# Approach
+approach_ias = 245
+approach_rod = 1500
+mcs = 180
+# Landing
+vat = 121
+landing_dist = 1100
+apc = C
+
+[DR40]
+# Take-off
+takeoff_dist = 350
+wtc = L
+recat = Light
+mtow = 1100
+# Initial climb (to 5000ft)
+initial_climb_ias = 100
+initial_climb_roc = 800
+# Climb (to FL150)
+climb150_ias = 110
+climb150_roc = 500
+# Climb (to FL240)
+climb240_ias = 110
+# Cruise
+cruise_tas = 140
+ceiling = 150
+range = 450
+# Descent (to FL100)
+descent_ias = 140
+descent_rod = 500
+# Approach
+approach_ias = 140
+approach_rod = 500
+# Landing
+vat = 65
+landing_dist = 250
+apc = A
+
+[E120]
+# Take-off
+v2 = 120
+takeoff_dist = 1400
+wtc = M
+recat = Light
+mtow = 12000
+# Initial climb (to 5000ft)
+initial_climb_ias = 150
+initial_climb_roc = 1500
+# Climb (to FL150)
+climb150_ias = 220
+climb150_roc = 1000
+# Climb (to FL240)
+climb240_ias = 220
+climb240_roc = 800
+# Cruise
+cruise_tas = 290
+cruise_mach = 0.45
+ceiling = 290
+range = 1600
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 1500
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 170
+# Landing
+vat = 126
+landing_dist = 1400
+apc = B
+
+[E135]
+# Take-off
+v2 = 125
+takeoff_dist = 1400
+wtc = M
+recat = Lower Medium
+mtow = 19990
+# Initial climb (to 5000ft)
+initial_climb_ias = 160
+initial_climb_roc = 3500
+# Climb (to FL150)
+climb150_ias = 300
+climb150_roc = 1500
+# Climb (to FL240)
+climb240_ias = 300
+climb240_roc = 1000
+# MACH climb
+mach_climb = 0.56
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 320
+cruise_mach = 0.76
+ceiling = 370
+range = 1200
+# Initial Descent (to FL240)
+initial_descent_mach = 0.76
+initial_descent_rod = 1500
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 1500
+# Approach
+approach_ias = 210
+approach_rod = 1500
+mcs = 180
+# Landing
+vat = 130
+landing_dist = 1000
+apc = C
+
+[E145]
+# Take-off
+v2 = 130
+takeoff_dist = 2000
+wtc = M
+recat = Lower Medium
+mtow = 21198
+# Initial climb (to 5000ft)
+initial_climb_ias = 165
+initial_climb_roc = 2500
+# Climb (to FL150)
+climb150_ias = 300
+climb150_roc = 1500
+# Climb (to FL240)
+climb240_ias = 300
+climb240_roc = 1000
+# MACH climb
+mach_climb = 0.56
+mach_climb_roc = 1000
+# Cruise
+cruise_tas = 440
+cruise_mach = 0.76
+ceiling = 370
+range = 1200
+# Initial Descent (to FL240)
+initial_descent_mach = 0.76
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 2500
+# Approach
+approach_ias = 210
+approach_rod = 1500
+mcs = 180
+# Landing
+vat = 135
+landing_dist = 1350
+apc = C
+
+[E190]
+# Take-off
+v2 = 138
+takeoff_dist = 2056
+wtc = M
+recat = Lower Medium
+mtow = 45995
+# Initial climb (to 5000ft)
+initial_climb_ias = 190
+initial_climb_roc = 3400
+# Climb (to FL150)
+climb150_ias = 300
+climb150_roc = 2800
+# Climb (to FL240)
+climb240_ias = 300
+climb240_roc = 2200
+# MACH climb
+mach_climb = 0.75
+mach_climb_roc = 1800
+# Cruise
+cruise_tas = 460
+cruise_mach = 0.78
+ceiling = 410
+range = 2400
+# Initial Descent (to FL240)
+initial_descent_mach = 0.75
+initial_descent_rod = 2100
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 2200
+# Approach
+approach_ias = 230
+approach_rod = 1600
+mcs = 210
+# Landing
+vat = 131
+landing_dist = 1323
+apc = C
+
+[E195]
+# Take-off
+v2 = 140
+takeoff_dist = 1432
+wtc = M
+recat = Lower Medium
+mtow = 52290
+# Initial climb (to 5000ft)
+initial_climb_ias = 190
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 300
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 300
+climb240_roc = 2000
+# MACH climb
+mach_climb = 0.75
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 447
+cruise_mach = 0.78
+ceiling = 410
+range = 2300
+# Initial Descent (to FL240)
+initial_descent_mach = 0.76
+initial_descent_rod = 2000
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 2500
+# Approach
+approach_ias = 230
+approach_rod = 1600
+mcs = 210
+# Landing
+vat = 135
+landing_dist = 1275
+apc = C
+
+[E55P]
+# Take-off
+v2 = 110
+takeoff_dist = 956
+wtc = M
+recat = Light
+mtow = 7951
+# Initial climb (to 5000ft)
+initial_climb_ias = 200
+initial_climb_roc = 4000
+# Climb (to FL150)
+climb150_ias = 260
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 260
+climb240_roc = 2000
+# MACH climb
+mach_climb = 0.75
+mach_climb_roc = 2000
+# Cruise
+cruise_tas = 450
+cruise_mach = 0.77
+ceiling = 450
+range = 1970
+# Initial Descent (to FL240)
+initial_descent_mach = 0.76
+initial_descent_rod = 1500
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 2500
+# Approach
+approach_ias = 170
+approach_rod = 1500
+mcs = 140
+# Landing
+vat = 115
+apc = C
+
+[EC35]
+# Take-off
+wtc = L
+recat = Light
+mtow = 2950
+# Initial climb (to 5000ft)
+initial_climb_ias = 110
+initial_climb_roc = 1500
+# Climb (to FL150)
+climb150_ias = 110
+climb150_roc = 1500
+# Climb (to FL240)
+climb240_ias = 110
+climb240_roc = 1500
+# Cruise
+cruise_tas = 135
+ceiling = 200
+range = 340
+# Initial Descent (to FL240)
+initial_descent_rod = 1500
+# Descent (to FL100)
+descent_ias = 120
+descent_rod = 1500
+# Approach
+approach_ias = 90
+# Landing
+vat = 5
+apc = A
+
+[F18]
+# Take-off
+v2 = 145
+takeoff_dist = 450
+wtc = M
+recat = Lower Medium
+mtow = 25400
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 30000
+# Climb (to FL150)
+climb150_ias = 300
+climb150_roc = 30000
+# Climb (to FL240)
+climb240_ias = 300
+climb240_roc = 30000
+# MACH climb
+mach_climb = 0.80
+mach_climb_roc = 30000
+# Cruise
+cruise_tas = 495
+cruise_mach = 0.86
+ceiling = 500
+range = 1700
+# Initial Descent (to FL240)
+initial_descent_rod = 10000
+# Descent (to FL100)
+descent_ias = 350
+descent_rod = 10000
+# Approach
+approach_ias = 250
+approach_rod = 1500
+# Landing
+vat = 125
+landing_dist = 400
+apc = C
+
+[F2TH]
+# Take-off
+v2 = 120
+takeoff_dist = 1600
+wtc = M
+recat = Lower Medium
+mtow = 16240
+# Initial climb (to 5000ft)
+initial_climb_ias = 150
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 260
+climb150_roc = 2000
+# Climb (to FL240)
+climb240_ias = 260
+climb240_roc = 2000
+# MACH climb
+mach_climb = 0.76
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 470
+cruise_mach = 0.82
+ceiling = 470
+range = 3000
+# Initial Descent (to FL240)
+initial_descent_mach = 0.72
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 4000
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 180
+# Landing
+vat = 110
+landing_dist = 1600
+apc = B
+
+[F900]
+# Take-off
+v2 = 125
+takeoff_dist = 1500
+wtc = M
+recat = Lower Medium
+mtow = 21200
+# Initial climb (to 5000ft)
+initial_climb_ias = 155
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 2500
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 2500
+# MACH climb
+mach_climb = 0.72
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 510
+cruise_mach = 0.85
+ceiling = 510
+range = 4500
+# Initial Descent (to FL240)
+initial_descent_mach = 0.72
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 4000
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 180
+# Landing
+vat = 110
+landing_dist = 700
+apc = B
+
+[G280]
+# Take-off
+v2 = 135
+takeoff_dist = 1448
+wtc = M
+recat = No code
+mtow = 17962
+# Initial climb (to 5000ft)
+initial_climb_ias = 230
+initial_climb_roc = 5500
+# Climb (to FL150)
+climb150_ias = 280
+climb150_roc = 3500
+# Climb (to FL240)
+climb240_ias = 280
+climb240_roc = 2500
+# MACH climb
+mach_climb = 0.83
+mach_climb_roc = 3000
+# Cruise
+cruise_tas = 472
+cruise_mach = 0.83
+ceiling = 450
+range = 3600
+# Initial Descent (to FL240)
+initial_descent_mach = 0.83
+initial_descent_rod = 2800
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 2100
+# Approach
+approach_ias = 230
+approach_rod = 1800
+mcs = 190
+# Landing
+vat = 134
+landing_dist = 950
+apc = C
+
+[GALX]
+# Take-off
+v2 = 125
+takeoff_dist = 1800
+wtc = M
+recat = Lower Medium
+mtow = 15808
+# Initial climb (to 5000ft)
+initial_climb_ias = 155
+initial_climb_roc = 3500
+# Climb (to FL150)
+climb150_ias = 290
+climb150_roc = 3000
+# Climb (to FL240)
+climb240_ias = 290
+climb240_roc = 3000
+# MACH climb
+mach_climb = 0.72
+mach_climb_roc = 2000
+# Cruise
+cruise_tas = 470
+cruise_mach = 0.81
+ceiling = 450
+range = 3300
+# Initial Descent (to FL240)
+initial_descent_mach = 0.72
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 4000
+# Approach
+approach_ias = 250
+approach_rod = 1500
+# Landing
+vat = 130
+landing_dist = 1050
+apc = C
+
+[GL5T]
+# Take-off
+v2 = 150
+takeoff_dist = 1689
+wtc = M
+recat = Lower Medium
+mtow = 41957
+# Initial climb (to 5000ft)
+initial_climb_ias = 300
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 300
+climb150_roc = 3000
+# Climb (to FL240)
+climb240_ias = 300
+climb240_roc = 2500
+# MACH climb
+mach_climb = 0.84
+mach_climb_roc = 2000
+# Cruise
+cruise_tas = 485
+cruise_mach = 0.85
+ceiling = 510
+range = 5200
+# Initial Descent (to FL240)
+initial_descent_mach = 0.85
+initial_descent_rod = 1500
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 2300
+# Approach
+approach_ias = 210
+approach_rod = 1600
+mcs = 190
+# Landing
+vat = 122
+landing_dist = 814
+apc = C
+
+[GLEX]
+# Take-off
+v2 = 120
+takeoff_dist = 1870
+wtc = M
+recat = Lower Medium
+mtow = 44500
+# Initial climb (to 5000ft)
+initial_climb_ias = 150
+initial_climb_roc = 4000
+# Climb (to FL150)
+climb150_ias = 300
+climb150_roc = 3000
+# Climb (to FL240)
+climb240_ias = 300
+climb240_roc = 3000
+# MACH climb
+mach_climb = 0.75
+mach_climb_roc = 1500
+# Cruise
+cruise_tas = 490
+cruise_mach = 0.85
+ceiling = 510
+range = 6300
+# Initial Descent (to FL240)
+initial_descent_mach = 0.83
+initial_descent_rod = 1500
+# Descent (to FL100)
+descent_ias = 300
+descent_rod = 2000
+# Approach
+approach_ias = 250
+approach_rod = 1500
+# Landing
+vat = 125
+landing_dist = 814
+apc = C
+
+[GLF4]
+# Take-off
+v2 = 145
+takeoff_dist = 1600
+wtc = M
+recat = Lower Medium
+mtow = 33200
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 4000
+# Climb (to FL150)
+climb150_ias = 300
+climb150_roc = 3000
+# Climb (to FL240)
+climb240_ias = 300
+climb240_roc = 2500
+# MACH climb
+mach_climb = 0.75
+mach_climb_roc = 2000
+# Cruise
+cruise_tas = 450
+cruise_mach = 0.80
+ceiling = 450
+range = 4600
+# Initial Descent (to FL240)
+initial_descent_mach = 0.75
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 300
+descent_rod = 2500
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 180
+# Landing
+vat = 140
+landing_dist = 1000
+apc = C
+
+[GLF5]
+# Take-off
+v2 = 145
+takeoff_dist = 1570
+wtc = M
+recat = Lower Medium
+mtow = 41136
+# Initial climb (to 5000ft)
+initial_climb_ias = 175
+initial_climb_roc = 4000
+# Climb (to FL150)
+climb150_ias = 300
+climb150_roc = 3000
+# Climb (to FL240)
+climb240_ias = 300
+climb240_roc = 2500
+# MACH climb
+mach_climb = 0.75
+mach_climb_roc = 2000
+# Cruise
+cruise_tas = 480
+cruise_mach = 0.85
+ceiling = 510
+range = 5800
+# Initial Descent (to FL240)
+initial_descent_mach = 0.75
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 290
+descent_rod = 2500
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 180
+# Landing
+vat = 140
+landing_dist = 884
+apc = C
+
+[H47]
+# Take-off
+wtc = M
+recat = Lower Medium
+mtow = 22668
+# Initial climb (to 5000ft)
+initial_climb_ias = 90
+initial_climb_roc = 1500
+# Climb (to FL150)
+climb150_ias = 110
+climb150_roc = 1000
+# Climb (to FL240)
+climb240_ias = 110
+climb240_roc = 1000
+# Cruise
+cruise_tas = 130
+ceiling = 200
+range = 329
+# Descent (to FL100)
+descent_ias = 140
+descent_rod = 1300
+# Approach
+approach_ias = 110
+approach_rod = 1000
+# Landing
+vat = 60
+apc = A
+
+[LJ40]
+# Take-off
+v2 = 110
+takeoff_dist = 1306
+wtc = M
+recat = Light
+mtow = 9545
+# Initial climb (to 5000ft)
+initial_climb_ias = 160
+initial_climb_roc = 2900
+# Climb (to FL150)
+climb150_ias = 280
+climb150_roc = 2400
+# Climb (to FL240)
+climb240_ias = 280
+climb240_roc = 1800
+# MACH climb
+mach_climb = 0.78
+mach_climb_roc = 2000
+# Cruise
+cruise_tas = 450
+cruise_mach = 0.79
+ceiling = 510
+range = 1692
+# Initial Descent (to FL240)
+initial_descent_mach = 0.79
+initial_descent_rod = 1500
+# Descent (to FL100)
+descent_ias = 280
+descent_rod = 2300
+# Approach
+approach_ias = 250
+approach_rod = 1800
+mcs = 180
+# Landing
+vat = 115
+landing_dist = 1354
+apc = B
+
+[NH90]
+# Take-off
+wtc = M
+recat = Light
+mtow = 10600
+# Initial climb (to 5000ft)
+initial_climb_ias = 70
+initial_climb_roc = 1600
+# Climb (to FL150)
+climb150_ias = 90
+climb150_roc = 1000
+# Climb (to FL240)
+climb240_ias = 90
+climb240_roc = 1000
+# Cruise
+cruise_tas = 150
+ceiling = 200
+range = 497
+# Initial Descent (to FL240)
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 150
+descent_rod = 1000
+# Approach
+approach_ias = 80
+approach_rod = 1000
+# Landing
+vat = 15
+apc = A
+
+[P180]
+# Take-off
+v2 = 120
+takeoff_dist = 900
+wtc = L
+recat = Light
+mtow = 5240
+# Initial climb (to 5000ft)
+initial_climb_ias = 160
+initial_climb_roc = 3000
+# Climb (to FL150)
+climb150_ias = 200
+climb150_roc = 1500
+# Climb (to FL240)
+climb240_ias = 200
+climb240_roc = 1500
+# Cruise
+cruise_tas = 300
+cruise_mach = 0.65
+ceiling = 410
+range = 1400
+# Descent (to FL100)
+descent_ias = 250
+descent_rod = 1500
+# Approach
+approach_ias = 250
+approach_rod = 1500
+mcs = 160
+# Landing
+vat = 120
+landing_dist = 900
+apc = B
+
 [P28A]
 # Take-off
 v2 = 65
@@ -114,10 +3143,6 @@ mtow = 1100
 # Initial climb (to 5000ft)
 initial_climb_ias = 80
 initial_climb_roc = 700
-# Climb (to FL150)
-climb150_ias = 0
-# Climb (to FL240)
-climb240_ias = 0
 # Cruise
 cruise_tas = 110
 ceiling = 120
@@ -133,3 +3158,189 @@ mcs = 60
 vat = 65
 landing_dist = 300
 apc = A
+
+[PA34]
+# Take-off
+v2 = 80
+takeoff_dist = 300
+wtc = L
+recat = Light
+mtow = 2100
+# Initial climb (to 5000ft)
+initial_climb_ias = 110
+initial_climb_roc = 1300
+# Climb (to FL150)
+climb150_ias = 140
+climb150_roc = 800
+# Climb (to FL240)
+climb240_ias = 140
+climb240_roc = 100
+# Cruise
+cruise_tas = 160
+ceiling = 190
+range = 980
+# Descent (to FL100)
+descent_ias = 160
+descent_rod = 800
+# Approach
+approach_ias = 140
+approach_rod = 500
+mcs = 90
+# Landing
+vat = 80
+landing_dist = 400
+apc = A
+
+[PC6T]
+# Take-off
+v2 = 60
+takeoff_dist = 100
+wtc = L
+recat = Light
+mtow = 2770
+# Initial climb (to 5000ft)
+initial_climb_ias = 90
+initial_climb_roc = 1200
+# Climb (to FL150)
+climb150_ias = 100
+climb150_roc = 800
+# Climb (to FL240)
+climb240_ias = 100
+climb240_roc = 700
+# Cruise
+cruise_tas = 130
+ceiling = 250
+range = 850
+# Descent (to FL100)
+descent_ias = 120
+descent_rod = 700
+# Approach
+approach_ias = 110
+approach_rod = 500
+mcs = 65
+# Landing
+vat = 60
+landing_dist = 100
+apc = A
+
+[R44]
+# Take-off
+wtc = L
+recat = Light
+mtow = 1134
+# Initial climb (to 5000ft)
+initial_climb_ias = 60
+initial_climb_roc = 1000
+# Cruise
+cruise_tas = 110
+ceiling = 140
+range = 300
+# Descent (to FL100)
+descent_ias = 100
+descent_rod = 1000
+# Approach
+approach_ias = 80
+approach_rod = 1000
+# Landing
+vat = 15
+apc = A
+
+[SR22]
+# Take-off
+takeoff_dist = 462
+wtc = L
+recat = Light
+mtow = 1633
+# Initial climb (to 5000ft)
+initial_climb_ias = 75
+initial_climb_roc = 1260
+# Climb (to FL150)
+climb150_ias = 110
+climb150_roc = 600
+# Climb (to FL240)
+climb240_ias = 110
+climb240_roc = 600
+# Cruise
+cruise_tas = 180
+ceiling = 175
+range = 1049
+# Descent (to FL100)
+descent_ias = 140
+descent_rod = 1000
+# Approach
+approach_ias = 120
+approach_rod = 1000
+mcs = 65
+# Landing
+vat = 70
+landing_dist = 743
+apc = A
+
+[SW4]
+# Take-off
+wtc = M
+recat = Light
+mtow = 7257
+# Initial climb (to 5000ft)
+initial_climb_ias = 140
+initial_climb_roc = 1500
+# Climb (to FL150)
+climb150_ias = 180
+climb150_roc = 1000
+# Climb (to FL240)
+climb240_ias = 180
+climb240_roc = 800
+# Cruise
+cruise_tas = 270
+ceiling = 250
+range = 575
+# Initial Descent (to FL240)
+initial_descent_rod = 1000
+# Descent (to FL100)
+descent_ias = 200
+descent_rod = 1000
+# Approach
+approach_ias = 140
+approach_rod = 1000
+mcs = 120
+# Landing
+vat = 115
+apc = B
+
+[TOBA]
+# Take-off
+v2 = 70
+takeoff_dist = 400
+wtc = L
+recat = Light
+mtow = 1150
+# Initial climb (to 5000ft)
+initial_climb_ias = 85
+initial_climb_roc = 600
+# Climb (to FL150)
+climb150_ias = 100
+climb150_roc = 100
+# Climb (to FL240)
+climb240_ias = 100
+climb240_roc = 100
+# Cruise
+cruise_tas = 100
+ceiling = 130
+range = 530
+# Descent (to FL100)
+descent_ias = 120
+descent_rod = 500
+# Approach
+approach_ias = 120
+approach_rod = 500
+mcs = 75
+# Landing
+vat = 65
+landing_dist = 200
+apc = A
+
+[equivalences]
+# tipo_con_datos: tipos que usan esos datos
+A20N:A319,A320,B733,B738
+AT75:AT72,AT76
+P28A:PA28

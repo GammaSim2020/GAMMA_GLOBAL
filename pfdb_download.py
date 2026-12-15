@@ -43,6 +43,7 @@ import urllib2
 URL = 'https://learningzone.eurocontrol.int/ilp/customs/ATCPFDB/details.aspx?ICAO=%s'
 UA = {'User-Agent': 'Mozilla/5.0 (compatible; GAMMA-pfdb-download/1.0)'}
 AQUI = os.path.dirname(os.path.abspath(__file__))
+PFDB_SALIDA = 'atc_pfdb.txt'
 TIPOS = os.path.join(AQUI, 'pfdb_tipos.txt')
 CORRECCIONES = os.path.join(AQUI, 'pfdb_correcciones.txt')
 CACHE = os.path.join(AQUI, 'cache_pfdb')
@@ -61,8 +62,8 @@ CAMPOS = [
     ('INVCL',      'Subida ini. IAS',    'kt',       50, 350),
     ('INROC',      'Subida ini. ROC',    'ft/min',  100, 8000),
     ('IASVCL',     'Subida IAS',         'kt',       50, 380),
-    ('IASROC2',    'Subida ROC FL150',   'ft/min',  100, 8000),
-    ('IASROC',     'Subida ROC FL240',   'ft/min',  100, 8000),
+    ('IASROC',     'Subida ROC FL150',   'ft/min',  100, 8000),
+    ('IASROC2',    'Subida ROC FL240',   'ft/min',  100, 8000),
     ('MACHVCL',    'Subida Mach',        '',       None, None),
     ('MACHROC',    'Subida Mach ROC',    'ft/min',  100, 8000),
     ('VCSknots',   'Crucero TAS',        'kt',       60, 600),
@@ -78,6 +79,48 @@ CAMPOS = [
     ('MCS',        'MCS',                'kt',       40, 320),
     ('VTH',        'Vat',                'kt',       20, 200),
     ('FARLD',      'Dist. aterrizaje',   'm',       100, 5000),
+]
+
+# Como se llama cada dato de la ficha en atc_pfdb.txt, y bajo que comentario
+# va. El orden es el de la ficha, que es como lo escribe pfdb_import.py.
+A_PFDB = [
+    ('# Take-off',                  None),
+    (None,                          ('v2', 'V2')),
+    (None,                          ('takeoff_dist', 'FARTO')),
+    (None,                          ('wtc', 'WTC')),
+    (None,                          ('recat', 'RECAT')),
+    (None,                          ('mtow', 'MTOW')),
+    ('# Initial climb (to 5000ft)', None),
+    (None,                          ('initial_climb_ias', 'INVCL')),
+    (None,                          ('initial_climb_roc', 'INROC')),
+    ('# Climb (to FL150)',          None),
+    (None,                          ('climb150_ias', 'IASVCL')),
+    (None,                          ('climb150_roc', 'IASROC')),
+    ('# Climb (to FL240)',          None),
+    (None,                          ('climb240_ias', 'IASVCL')),
+    (None,                          ('climb240_roc', 'IASROC2')),
+    ('# MACH climb',                None),
+    (None,                          ('mach_climb', 'MACHVCL')),
+    (None,                          ('mach_climb_roc', 'MACHROC')),
+    ('# Cruise',                    None),
+    (None,                          ('cruise_tas', 'VCSknots')),
+    (None,                          ('cruise_mach', 'VCSmach')),
+    (None,                          ('ceiling', 'Ceiling')),
+    (None,                          ('range', 'Range')),
+    ('# Initial Descent (to FL240)', None),
+    (None,                          ('initial_descent_mach', 'MACHVDESC')),
+    (None,                          ('initial_descent_rod', 'MACHROD')),
+    ('# Descent (to FL100)',        None),
+    (None,                          ('descent_ias', 'IASVDESC')),
+    (None,                          ('descent_rod', 'IASROD')),
+    ('# Approach',                  None),
+    (None,                          ('approach_ias', 'BelowVDESC')),
+    (None,                          ('approach_rod', 'BelowROD')),
+    (None,                          ('mcs', 'MCS')),
+    ('# Landing',                   None),
+    (None,                          ('vat', 'VTH')),
+    (None,                          ('landing_dist', 'FARLD')),
+    (None,                          ('apc', 'APC')),
 ]
 
 RE_CAMPO = re.compile(r'id="ws(\w+?)Literal"[^>]*>([^<]*)<')
@@ -211,6 +254,8 @@ def numero(v):
         return None
 
 
+# Ojo con los dos regimenes de subida: en la ficha 'IASROC' es el tramo hasta
+# FL150 e 'IASROC2' el de FL150 a FL240, no al reves.
 # Campos que en un helicoptero o en una avioneta no significan nada, y que
 # la base rellena con 0: no son errores.
 NO_APLICA = {
@@ -305,8 +350,98 @@ def a_excel(filas, ruta):
     wb.save(ruta)
 
 
+def equivalencias_de(ruta):
+    """Las lineas de [equivalences] del atc_pfdb.txt que ya hubiera.
+
+    Se conservan tal cual: las ha puesto una persona decidiendo que tipo se
+    parece a cual, y eso no sale de la base de datos.
+    """
+    if not os.path.exists(ruta):
+        return []
+    lineas, dentro = [], False
+    f = open(ruta)
+    try:
+        for linea in f:
+            desnuda = linea.strip()
+            if desnuda.startswith('['):
+                dentro = (desnuda.lower() == '[equivalences]')
+                continue
+            if dentro and desnuda and not desnuda.startswith('#'):
+                lineas.append(desnuda)
+    finally:
+        f.close()
+    return lineas
+
+
+def a_atc_pfdb(filas, ruta):
+    """Escribe atc_pfdb.txt, que es lo que lee el simulador.
+
+    El Excel es para mirarlo; esto es lo que vuela. Se conserva la cabecera del
+    fichero que hubiera y sus equivalencias, porque las ha escrito una persona.
+    """
+    equivs = equivalencias_de(ruta)
+    cabecera = []
+    if os.path.exists(ruta):
+        f = open(ruta)
+        try:
+            for linea in f:
+                if linea.strip().startswith('['):
+                    break
+                cabecera.append(linea.rstrip('\r\n'))
+        finally:
+            f.close()
+    if not cabecera:
+        cabecera = ['# ATC Performance Database (EUROCONTROL)']
+    cabecera.append('#')
+    cabecera.append('# GENERADO por pfdb_download.py el %s a partir de la base de'
+                    % time.strftime('%d-%m-%Y'))
+    cabecera.append('# datos de EUROCONTROL. No editar a mano: lo que se corrija aqui lo')
+    cabecera.append('# pisa la siguiente ejecucion. Las correcciones van en')
+    cabecera.append('# pfdb_correcciones.txt, con su motivo.')
+    cabecera.append('# Las equivalencias del final SI se conservan entre ejecuciones.')
+
+    sal = list(cabecera)
+    for (icao, d, _, _) in filas:
+        # La seccion se monta aparte y se limpia aparte. Si se limpiase la
+        # lista entera en cada vuelta, la cabecera del fichero (que son todo
+        # lineas de comentario seguidas) desapareceria.
+        seccion = ['', '[%s]' % icao]
+        for (comentario, par) in A_PFDB:
+            if comentario is not None:
+                seccion.append(comentario)
+                continue
+            (nombre, ident) = par
+            v = d.get(ident)
+            if v is None:
+                continue
+            n = numero(v)
+            if n is not None and n == 0:
+                continue      # 0 en la ficha es 'no aplica', mejor sin dato
+            seccion.append('%s = %s' % (nombre, v))
+        # Un comentario de tramo sin ningun dato debajo sobra
+        limpio = []
+        for (i, linea) in enumerate(seccion):
+            if linea.startswith('# ') and (i + 1 >= len(seccion)
+                                           or seccion[i + 1].startswith(('#', '['))
+                                           or seccion[i + 1] == ''):
+                continue
+            limpio.append(linea)
+        sal.extend(limpio)
+    sal.append('')
+    sal.append('[equivalences]')
+    sal.append('# tipo_con_datos: tipos que usan esos datos')
+    sal.extend(equivs)
+    sal.append('')
+    f = open(ruta, 'wb')
+    try:
+        f.write('\n'.join(sal))
+    finally:
+        f.close()
+    return (len(filas), len(equivs))
+
+
 def main(argv):
-    espera, usar_cache, salida, pedidos = 1.0, True, None, []
+    espera, usar_cache, salida, pedidos, atc = 1.0, True, None, [], None
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -321,6 +456,11 @@ def main(argv):
         elif a == '--salida':
             i += 1
             salida = argv[i]
+        elif a == '--atc-pfdb':
+            i += 1
+            atc = argv[i] if i < len(argv) and not argv[i].startswith('-') else PFDB_SALIDA
+            if atc is PFDB_SALIDA:
+                i -= 1
         elif a.startswith('-'):
             print >> sys.stderr, 'ERROR: opcion desconocida %s' % a
             return 2
@@ -359,11 +499,15 @@ def main(argv):
         print >> sys.stderr, 'ERROR: no se ha podido leer ninguna ficha.'
         return 1
     a_excel(filas, salida)
+    escrito_atc = a_atc_pfdb(filas, atc) if atc else None
 
     conaviso = [f for f in filas if f[2]]
     concorr = [f for f in filas if f[3]]
     print
     print 'Escrito %s' % salida
+    if escrito_atc:
+        print 'Escrito %s  (%d tipos, %d equivalencias conservadas)' % (
+            (atc,) + escrito_atc)
     print '  fichas leidas .......... %d de %d  (%d de la cache)' % (
         len(filas), len(tipos), decache)
     print '  corregidas ............. %d  (pfdb_correcciones.txt y techo)' % len(concorr)

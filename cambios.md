@@ -2,6 +2,58 @@
 
 ---
 
+## [2026-12-15] El simulador vuela con los datos de la ATC PFDB — BADA.py, Aircraft.py, pfdb_download.py
+
+**Archivos:** `lib/BADA.py`, `lib/Aircraft.py`, `pfdb_download.py`, `atc_pfdb.txt`
+
+La canieria para volar con la ATC Performance Database ya estaba, pero solo se
+usaba para la VELOCIDAD y solo con TRES tipos. Ahora la tabla trae 92 tipos, se
+usa tambien para el REGIMEN de ascenso y descenso y para el TECHO, y un tipo que
+no este en `Modelos_avo.txt` deja de volar disfrazado de otro.
+
+1. **`pfdb_download.py --atc-pfdb` escribe `atc_pfdb.txt`**, no solo el Excel.
+   El Excel sigue siendo el sitio donde una persona revisa; esto es lo que lee
+   el simulador. Conserva la cabecera y las equivalencias del fichero anterior,
+   que las ha escrito una persona, y no escribe los ceros: un 0 en la ficha
+   quiere decir "este tramo no aplica", no "cero".
+2. **`std_rocd()` existia en BADA.py y no la llamaba nadie.** La nueva
+   `Aircraft.pfdb_rocd()` la engancha con las mismas capas que la velocidad:
+   escenario, PFDB, BADA. `std_roc` de `Modelos_avo.txt` es UN numero para todo
+   el ascenso; la base da el regimen por tramo. Subiendo se le pasa `f_vert`,
+   porque el tramo de MACH es un unico valor desde FL240 hasta el techo y arriba
+   se queda optimista; bajando no, igual que la rama de BADA.
+3. **Un tipo sin entrada en `Modelos_avo.txt` usa SU ficha, no la del
+   sustituto.** Hasta ahora un CRJX volaba como un A320 y un A359 o un B789 como
+   un B743, con la ficha PFDB del sustituto. El nuevo `Performance.usar_pfdb()`
+   le engancha la suya. **Son 26869 vuelos de los ejercicios de la red, el 18%.**
+4. **El techo sale de la base**, que es quien limita la autorizacion de nivel.
+   De los 43 tipos que estan en los dos ficheros, 28 traen el mismo techo y 15
+   cambian: el C172 baja de FL150 a FL130, al que de verdad llega, y el F-18 de
+   FL590 al FL500 que publica EUROCONTROL.
+
+**Lo que `usar_pfdb` NO copia, y conviene que siga sin copiarse:** `wtc`, porque
+de ahi sale `self.wake` y GAMMA distingue los helicopteros por esa via
+(`HELI_WVC`, en una veintena de sitios), mientras que la base publica la
+categoria OACI pelada y no las marcas propias de `Modelos_avo.txt` (`M+`, `*L`);
+y `max_tas`, porque la base da la TAS de crucero, que no es la maxima.
+
+Todo va colgado del parametro de escenario `pfdb`: un ejercicio que lo ponga a
+`False` se comporta exactamente como antes.
+
+`bada.txt` y `Modelos_avo.txt` SIGUEN haciendo falta: cubren el 2,4% de vuelos
+sin ficha y siguen dando `std_roc`, `max_rod`, `tma_tas` y `app_tas` cuando no
+la hay. Cortar esa dependencia del todo es una decision aparte, y la propia base
+publica valores imposibles (ver `pfdb_correcciones.txt`), asi que hoy BADA hace
+de red.
+
+Comprobado: el generador reproduce las secciones `A20N`, `AT75` y `P28A` que
+estaban escritas a mano (69 campos, 0 diferencias; eso cazo que yo tenia
+cambiados `IASROC` e `IASROC2`); 18 bancos pasan, dos nuevos; `LEMD.xlsx` carga
+en 11,4 s con los mismos 2055 puntos y 52877 proc_coords; GAMMA arranca sin
+errores con 92 tipos.
+
+---
+
 ## [2026-12-15] Descarga de la ATC Performance Database a un Excel — pfdb_download.py
 
 **Archivos:** nuevos `pfdb_download.py`, `pfdb_tipos.txt`, `pfdb_correcciones.txt`; `.gitignore`

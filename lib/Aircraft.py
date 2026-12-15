@@ -376,6 +376,34 @@ def pfdb_final_ias(self, dist):
     return (None, None)
 
 
+def pfdb_rocd(self):
+    """ROC/ROD en FL/hora segun la ATC Performance Database, o None.
+
+    Hermana de pfdb_tas() y con las mismas capas: si el tipo no trae el dato
+    del tramo se devuelve None y manda BADA, igual que antes.
+
+    La base de datos da el regimen por tramo igual que da la velocidad, que es
+    el dato que faltaba: 'std_roc' de Modelos_avo.txt es UN solo numero para
+    todo el ascenso, y la tabla de BADA no distingue los tramos que el
+    controlador tiene en la cabeza.
+    """
+    if not _param('pfdb', True):
+        return None
+    pf = getattr(self.perf, 'pfdb', None)
+    if pf is None:
+        return None
+    try:
+        # El mismo redondeo que el calculo de altitud, para no caer del lado
+        # equivocado por el ultimo decimal (ver pfdb_tas).
+        phase = 'climb' if round(self.lvl, 1) < self.cfl else 'descent'
+        rocd = pf.std_rocd(self.lvl, phase)
+        if rocd is None or rocd <= 0.:
+            return None
+        return rocd * 60. / 100.      # ft/min -> FL/hora
+    except:
+        return None
+
+
 def pfdb_tas(self):
     """TAS objetivo segun la ATC Performance Database, o None si no aplica.
 
@@ -1540,7 +1568,13 @@ class Aircraft:
         if self.cfl > round(self.lvl, 1) and (self.pof in FLYING or self.wake_hint in HELI_WVC):  # Ascent
             if self.std_rate:
                 self.rocd = self.perf.std_roc * f_vert(self)
-                if self.perf.bada:
+                rocd_pfdb = pfdb_rocd(self)
+                if rocd_pfdb is not None:
+                    # El tramo de MACH de la base de datos es UN valor desde
+                    # FL240 hasta el techo, asi que arriba se queda optimista:
+                    # por eso se le pasa f_vert, igual que a std_roc.
+                    self.rocd = rocd_pfdb * f_vert(self)
+                elif self.perf.bada:
                     self.rocd = self.perf.get_climb_perf(self.lvl)[2] * 60. / 100
         elif self.cfl < self.lvl and (
                 self.pof in (FLYING, LANDED) or self.wake_hint in HELI_WVC and self.pof not in INACTIVE) \
@@ -1548,7 +1582,14 @@ class Aircraft:
             self.ades) and self.lvl > 0.06 + fir.aerodromes[self.ades].val_elev:  # Descent
             if self.std_rate:
                 self.rocd = -min(self.tas / 0.2 / 100. * 60., self.perf.max_rod * f_vert(self))
-                if self.perf.bada:
+                rocd_pfdb = pfdb_rocd(self)
+                if rocd_pfdb is not None:
+                    # Sin f_vert ni tope geometrico, igual que la rama de BADA:
+                    # bajando no se pierde regimen por la altitud, y el ROD
+                    # publicado es el de un descenso en ralenti, mas inclinado
+                    # que los 3 grados del tope.
+                    self.rocd = -rocd_pfdb
+                elif self.perf.bada:
                     self.rocd = -self.perf.get_descent_perf(self.lvl)[1] * 60. / 100
         else:
             self.rocd = 0.
@@ -2140,6 +2181,8 @@ class Aircraft:
         self.type = type
         try:
             self.perf = BADA.Performance(type)
+            if _param('pfdb', True):
+                self.perf.usar_pfdb(type)
 
         except:
             # The previous call only fails if there is no old style performance
@@ -2149,6 +2192,13 @@ class Aircraft:
 
                 std_type = std[self.wake_hint.upper()]
                 self.perf = BADA.Performance(std_type)
+                # El tipo no esta en Modelos_avo.txt, asi que se vuela con un
+                # sustituto por categoria de estela. Pero si tiene ficha propia
+                # en la PFDB, la suya es la que vale: un CRJX no sube como un
+                # A320 ni un A359 como un B743. Es el caso de uno de cada cinco
+                # vuelos de los ejercicios de la red.
+                if _param('pfdb', True):
+                    self.perf.usar_pfdb(type)
 
             except:
                 raise ("Unable to load perfomance data for " + self.callsign)
