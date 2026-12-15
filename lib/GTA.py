@@ -110,6 +110,7 @@ class GTA:
             # --- 3. PARÁMETROS DE VUELO E INTERACCIÓN ---
             'kill': self._h_kill,
             'set_cfl': self._h_set_cfl,
+            'set_std_lvl': self._h_set_std_lvl,
             'set_cfl_c': self._h_set_cfl_c,
             'set_rate': self._h_set_rate,
             'set_decel': self._h_set_decel,
@@ -186,6 +187,7 @@ class GTA:
         self._history_labels = {
             'set_osf_pof': 'Accion',
             'set_cfl': 'CFL', 'set_cfl_c': 'CFL',
+            'set_std_lvl': 'Nivel STD',
             'set_rfl': 'RFL', 'set_tfl': 'TFL',
             'set_hdg': 'HDG', 'set_ias': 'IAS', 'set_mach': 'Mach',
             'set_rate': 'Rate',
@@ -1112,6 +1114,14 @@ class GTA:
             f.lvl_blocked = True
         except:
             logging.warning("Error set_cfl", exc_info=True)
+
+    def _h_set_std_lvl(self, m, p, f):
+        """Devuelve el nivel al comportamiento estandar (boton NIVEL STD)."""
+        try:
+            f.set_std_lvl()
+            p.sendReply(True)
+        except:
+            logging.warning("Error set_std_lvl", exc_info=True)
 
     def _h_set_cfl_c(self, m, p, f):
         try:

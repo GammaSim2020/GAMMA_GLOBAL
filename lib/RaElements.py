@@ -6876,6 +6876,12 @@ class VisTrack(object):  # ensure a new style class
             ent_RFL.grid(row=5, column=1)
             but_Acp.grid(row=6, column=0, columnspan=1, sticky=tix.W+tix.E)
             but_Can.grid(row=6, column=1, columnspan=1, sticky=tix.W+tix.E)
+            # Solo en el pseudopiloto: 'lvl_blocked' lo pone SU cfl. El ATC
+            # manda 'set_cfl_c', que no bloquea nada.
+            but_Std = None
+            if self.vt.mode == 'pp':
+                but_Std = tix.Button(win, text="NIVEL STD")
+                but_Std.grid(row=7, column=0, columnspan=2, sticky=tix.W+tix.E)
             window_ident = self.c.create_window(e.x, e.y, window=win)
             ent_CFL.focus_set()
 
@@ -6953,6 +6959,13 @@ class VisTrack(object):  # ensure a new style class
             but_Acp['command'] = aceptar
             but_Can['command'] = close_win
             but_Borr['command'] = close_win
+            if but_Std is not None:
+                def nivel_std(e=None):
+                    # Suelta el nivel y el avion retoma el descenso solo:
+                    # senda de planeo o niveles de la ruta, lo que toque.
+                    self.vt._message_handler(self.vt, 'lvl_std', 'update', None, e)
+                    close_win()
+                but_Std['command'] = nivel_std
             self.c.bind_all("<Return>", aceptar)
             self.c.bind_all("<KP_Enter>", aceptar)
             self.c.bind_all("<Escape>", close_win)

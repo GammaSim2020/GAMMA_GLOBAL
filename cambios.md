@@ -2,6 +2,39 @@
 
 ---
 
+## [2026-12-15] El directo deja de reanimar el descenso: boton NIVEL STD — Aircraft.py, GTA.py, Pseudopilot.py, RaElements.py
+
+**Archivos:** `lib/Aircraft.py`, `lib/GTA.py`, `lib/Pseudopilot.py`, `lib/RaElements.py`
+
+Si el pseudopiloto metia un nivel a un avion en aproximacion, el descenso se
+paraba y la unica forma de que lo retomase era **dar un directo** a un punto de
+la ruta.
+
+El flag `lvl_blocked` significa "el nivel lo manda el pseudopiloto". Lo pone
+`_h_set_cfl`, y mientras esta puesto se apagan los dos sitios que hacen bajar al
+avion solo: el enganche de la senda de planeo (`Aircraft.py` ~847) y los niveles
+de la ruta (~1750). Lo soltaba `route_direct`, es decir, **una orden lateral
+cambiaba el comportamiento vertical sin decirlo**, y era ademas la unica manera
+de recuperarlo.
+
+- `route_direct` ya **no** toca `lvl_blocked` (sigue soltando `ias_blocked`, que
+  no entraba en el encargo).
+- Nuevo `Aircraft.set_std_lvl()`, hermano de `set_std_rate()` y `set_std_spd()`:
+  el rate y la velocidad ya tenian su orden de "vuelve al perfil"; el nivel no.
+- Nuevo boton **NIVEL STD** en la ventana de niveles (`change_altitude`), con su
+  mensaje `set_std_lvl` y su entrada en el historico del vuelo.
+
+El boton sale **solo en el pseudopiloto**: el ATC manda `set_cfl_c`, el nivel
+autorizado de la etiqueta, que no bloquea nada.
+
+**Ojo al portarlo:** quien tuviera por costumbre dar un directo para reanimar el
+descenso ya no lo consigue asi. Hay que avisar a quien use el pseudopiloto.
+
+Comprobado: 19 bancos pasan, uno nuevo; GAMMA arranca sin errores. **No se ha
+probado pinchando el boton en un ejercicio.**
+
+---
+
 ## [2026-12-15] El simulador vuela con los datos de la ATC PFDB — BADA.py, Aircraft.py, pfdb_download.py
 
 **Archivos:** `lib/BADA.py`, `lib/Aircraft.py`, `pfdb_download.py`, `atc_pfdb.txt`

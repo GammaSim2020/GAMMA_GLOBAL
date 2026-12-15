@@ -1136,6 +1136,9 @@ class PpDisplay(RaDisplay):
             if action == 'update':
                 d = self.sendMessage({"message": "set_cfl", "cs": f.callsign, "cfl": float(value)})
                 return d
+        if item == 'lvl_std':
+            if action == 'update':
+                return self.sendMessage({"message": "set_std_lvl", "cs": f.callsign})
         if item == 'rate':
             if action == 'update':
                 (rate, force) = value

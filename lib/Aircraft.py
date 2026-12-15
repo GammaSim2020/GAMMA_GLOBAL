@@ -2471,6 +2471,20 @@ class Aircraft:
         """
         self.std_decel = True
 
+    def set_std_lvl(self):
+        """Devuelve el nivel al comportamiento estandar.
+
+        Mientras 'lvl_blocked' esta puesto, el avion mantiene el nivel que le
+        ha metido el pseudopiloto y deja de bajar por su cuenta: no engancha
+        la senda de planeo ni los niveles de la ruta. Esto lo suelta.
+
+        Hermana de set_std_rate() y set_std_spd(): el pseudopiloto tiene una
+        orden para volver al perfil en el rate y en la velocidad, y hasta
+        ahora no la tenia en el nivel. La unica manera de soltarlo era dar un
+        directo, que lo hacia de propina.
+        """
+        self.lvl_blocked = False
+
     def set_std_rate(self):
         self.std_rate = True
         self.rate_why = RATE_WHY_STD
@@ -3033,7 +3047,12 @@ class Aircraft:
 
     def route_direct(self, fix):
         aux = None
-        self.lvl_blocked = False
+        # OJO: el directo NO suelta el nivel. Antes hacia 'lvl_blocked = False'
+        # y resultaba que era la unica forma de que un avion en aproximacion
+        # retomase el descenso despues de que el pseudopiloto le metiera un
+        # nivel: una orden lateral cambiaba el comportamiento vertical sin
+        # decirlo. Para eso esta ahora el boton NIVEL STD de la ventana de
+        # niveles (set_std_lvl).
         self.ias_blocked = False
         # Si es un punto intermedio de la ruta, lo detecta
         for i in range(len(self.route)):
