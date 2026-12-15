@@ -44,7 +44,8 @@ economica, y entre eso y la Vat no habia nada.
 La ATC Performance Database de EUROCONTROL si publica esos numeros por tipo: descenso (DES),
 aproximacion (APP), minima limpia (MCS) y velocidad de umbral (Vat). `atc_pfdb.txt` los recoge en
 formato ConfigParser, con una seccion `[equivalences]` para que un tipo sin ficha use la de otro
-parecido. Hoy cubre 3 fichas y 7 equivalencias de los 262 tipos de `Modelos_avo.txt`.
+parecido. Hoy cubre 3 fichas y 7 equivalencias, frente a los 167 tipos con datos de
+`Modelos_avo.txt` (que ademas tiene 95 lineas de equivalencia).
 
 1. **`BADA.py` carga el fichero al arrancar.** Si no esta, o si `pfdb` esta a `False` en el
    escenario, se vuela como siempre con BADA: no hay regresion posible.
