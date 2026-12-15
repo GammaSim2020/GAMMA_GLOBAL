@@ -62,9 +62,26 @@ Mismo formato que `taxi_ias` o `zonasOSF`: **columna A = clave**, columna B = va
 | `acel_despegue` | Por aeródromo (C = kt/s) | Aceleración en la carrera de despegue | `*` 5, GEML 9, LESO 8 |
 
 | `vel_APP` | Dos columnas (B = estelas M/H/J, C = estela L y helicópteros) | IAS a la que tiende el avión mientras está en aproximación autorizada. Sustituye a las tablas BADA, que en circuito de aeródromo dan saltos irreales. `0` o fila ausente = sin perfil | 0 (sin perfil) |
-| `vel_1MN` | Dos columnas (igual que `vel_APP`) | IAS dentro de la última milla al umbral, una vez interceptado el localizador | 0 (sin perfil) |
+| `vel_1MN` | Dos columnas (igual que `vel_APP`) | IAS dentro de la última milla al umbral (la distancia la fija `app_1mn_dist`) | 0 (sin perfil) |
 
-El perfil solo actúa en **velocidad estándar**: cualquier velocidad ordenada por el pseudopiloto o por el controlador manda sobre él. Con perfil definido tampoco se fuerza ya la reducción a `app_tas` al interceptar el localizador. Si solo se rellena `vel_APP`, el avión mantiene esa velocidad hasta el umbral.
+El perfil solo actúa en **velocidad estándar**: cualquier velocidad ordenada por el pseudopiloto o por el controlador manda sobre él. Si solo se rellena `vel_APP`, el avión mantiene esa velocidad hasta el umbral.
+
+Desde 2026-12-14 el perfil de velocidad se decide **en tres capas**, y manda la primera que responde: (1) estas filas del escenario, (2) la ficha del tipo en la ATC Performance Database (`atc_pfdb.txt`), (3) las tablas BADA de siempre. Ya no hace falta haber interceptado el localizador: basta con estar autorizado, con el rumbo dentro de `final_tol_rumbo` del curso final, por el lado de entrada y a menos de `vel_app_dist`. Ver la entrada «Perfil de aproximación en capas» de `cambios.md`.
+
+| `pfdb` | Sí/No | Usa las velocidades por fase de la ATC Performance Database (`atc_pfdb.txt`): descenso, aproximación, mínima limpia y Vat. Con `No` se vuela solo con las tablas BADA | Sí |
+| `pfdb_mcs_fl` | Nivel | Por debajo de este FL una llegada va a la mínima limpia (MCS); por encima, el MCS es el suelo de lo que puede pedir el ATC | 70 |
+| `pfdb_vat_dist` | NM | Distancia al umbral a la que se manda la Vat. Con 10 la frenada sale continua y pasa por 160 kt en la milla 4 | 10 |
+| `pfdb_final_dist` | NM | Distancia al umbral a la que se reduce a velocidad de final, para los tipos **sin** ficha PFDB | 10 |
+| `vel_app_dist` | NM | Distancia al umbral desde la que se aplica `vel_APP`. Sin este límite el perfil del escenario empezaba ya a 25 NM | 10 |
+| `app_1mn_dist` | NM | Distancia al umbral a partir de la cual manda `vel_1MN` | 1 |
+| `final_tol_rumbo` | Grados | Desviación del curso final que se admite para tratar a un avión autorizado como si ya estuviera en final, sin esperar a que intercepte | 45 |
+
+| `decel_descenso` | kt/s | Límite de aceleración y deceleración en descenso. Antes era 1,5 para todo, que en descenso es irreal | 0,5 |
+| `decel_nivelado` | kt/s | Lo mismo en vuelo nivelado | 1,5 |
+| `decel_min` / `decel_max` | kt/s | Guardas de lo que el pseudopiloto puede pedir por avión | 0,1 / 5 |
+| `ias_max_baja` | kt | Tope de IAS por debajo de `ias_max_baja_fl` (SERA.6001, AIP España ENR 1.3 y 1.4). Se aplica **solo al perfil**, nunca a lo que ordene el pseudopiloto. `0` = desactivado | 250 |
+| `ias_max_baja_fl` | Nivel | Nivel por debajo del cual se aplica ese tope | 100 |
+| `ias_max_baja_exentos` | Lista de tipos | Tipos aprobados para superar ese tope | vacía |
 
 (Velocidades de rodaje: `ifr_taxi_ias`/`taxi_ias`, `vfr_taxi_ias`, `ret_ias`, ya existentes.)
 

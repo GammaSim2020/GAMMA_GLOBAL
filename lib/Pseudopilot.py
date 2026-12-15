@@ -31,6 +31,14 @@ SNDDIR = './snd/'
 COUNT = 0
 
 
+# Color de los tramos de ruta que quedan por detras de un punto de parada
+# (stop): el avion no va a volarlos mientras el punto siga puesto.
+ROUTE_STOPPED_COLOR = 'gray50'
+# Puntos singulares de la ruta, para localizarlos de un vistazo
+ROUTE_LLZ_COLOR = '#A0522D'  # Marron: punto de toma (_LLZ) de una llegada
+ROUTE_SID_COLOR = '#66CCFF'  # Celeste: primer punto de la SID de una salida
+
+
 class PpDisplay(RaDisplay):
     """Radar display with a pseudopilot interface"""
     
@@ -51,7 +59,7 @@ class PpDisplay(RaDisplay):
 
         self.flights = flights
         for f in self.flights:
-            vt = VisTrack(self, self.vt_handler, self.do_scale, self.undo_scale)
+            vt = VisTrack(self, self.vt_handler, self.do_scale, self.undo_scale, intensity=self.track_intensity())
             # Setting mode implicitly configures label
             vt.mode = 'pp'
             if f.fr == 'VEH':
@@ -201,7 +209,7 @@ class PpDisplay(RaDisplay):
             if new.callsign in self.killed_flights:
                 return
             if new.callsign not in [f.callsign for f in self.flights]:
-                vt = VisTrack(self, self.vt_handler, self.do_scale, self.undo_scale)
+                vt = VisTrack(self, self.vt_handler, self.do_scale, self.undo_scale, intensity=self.track_intensity())
                 # Setting mode implicitly configures label
                 vt.mode = 'pp'
                 vt.l_font_size = self.label_font_size
@@ -230,7 +238,7 @@ class PpDisplay(RaDisplay):
             self._flights_tracks = {}
             self._tracks_flights = {}
             for f in self.flights:
-                vt = VisTrack(self, self.vt_handler, self.do_scale, self.undo_scale)
+                vt = VisTrack(self, self.vt_handler, self.do_scale, self.undo_scale, intensity=self.track_intensity())
                 # Setting mode implicitly configures label
                 vt.mode = 'pp'
                 vt.l_font_size = self.label_font_size
@@ -258,6 +266,13 @@ class PpDisplay(RaDisplay):
             old.lvl = flight_update.lvl
             old.cfl = flight_update.cfl
             old.ias = flight_update.ias
+            old.tgt_ias_shown = getattr(flight_update, 'tgt_ias_shown', None)
+            old.ias_why = getattr(flight_update, 'ias_why', '')
+            old.rocd = getattr(flight_update, 'rocd', getattr(old, 'rocd', 0.))
+            old.std_rate = getattr(flight_update, 'std_rate', True)
+            old.rate_why = getattr(flight_update, 'rate_why', 'STD')
+            old.decel = getattr(flight_update, 'decel', None)
+            old.std_decel = getattr(flight_update, 'std_decel', True)
             old.ground_spd = flight_update.ground_spd
             old.hdg = flight_update.hdg
             old.track = flight_update.track
@@ -461,6 +476,14 @@ class PpDisplay(RaDisplay):
         # for a in [wp for wp in track.route if wp.type==Route.WAYPOINT]:
         # JRAR: include both Waypoints and TLPV points
         route_list_wp = [wp for wp in track.route]
+        # Indice de la primera parada, igual que en el bucle de los tramos.
+        # Se calcula por separado en cada bucle y a partir de su propia lista,
+        # para que siga valiendo si alguna vez se vuelve a filtrar una de las
+        # dos (el 'if wp.type==Route.WAYPOINT' que hay comentado arriba).
+        i_parada_wp = next((i for (i, wp) in enumerate(route_list_wp) if wp.stop), None)
+        # Primer punto de la SID, para pintarlo de celeste. getattr porque un
+        # vuelo serializado por una version vieja puede no traerlo.
+        sid_start_wp = getattr(track, 'sid_start', None)
         for i_wp, a in enumerate(route_list_wp):
             # Punto siguiente al que se va a mover: si el avion rebasa este ultimo mientras
             # se define la nueva posicion, GTA inserta el nuevo antes de fix_after
@@ -476,7 +499,24 @@ class PpDisplay(RaDisplay):
                 point_ident = canvas.create_rectangle(rect_x-size, rect_y-size, rect_x+size, rect_y+size, fill='blue',activeoutline='orange', outline='yellow', tags=track.callsign+'wp')
                 # point_ident = canvas.create_text(rect_x,rect_y,text='+',font=('Helvetica',font_size,'bold'), fill='blue', anchor = 'center',justify = 'center',activefill='orange',tags=track.callsign+'wp')
             else:
-                point_ident = canvas.create_rectangle(rect_x-size, rect_y-size, rect_x+size, rect_y+size, fill='yellow',activeoutline='orange', outline='yellow', tags=track.callsign+'wp')
+                # Punto normal: gris si queda por detras de la primera parada.
+                # Los de parada y push back conservan su color, que es lo que
+                # los distingue.
+                #
+                # El punto de toma y el primero de la SID mandan sobre el
+                # gris: son referencias del procedimiento y se quieren ver
+                # siempre, tambien cuando quedan detras de una parada. Los
+                # tramos de ruta si siguen poniendose grises enteros, asi que
+                # no se pierde de vista que el avion no va a llegar.
+                if a.fix == '_LLZ':
+                    color_pto = ROUTE_LLZ_COLOR   # Punto de toma
+                elif sid_start_wp and a.fix == sid_start_wp:
+                    color_pto = ROUTE_SID_COLOR   # Primer punto de la SID
+                elif i_parada_wp is not None and i_wp > i_parada_wp:
+                    color_pto = ROUTE_STOPPED_COLOR
+                else:
+                    color_pto = 'yellow'
+                point_ident = canvas.create_rectangle(rect_x-size, rect_y-size, rect_x+size, rect_y+size, fill=color_pto,activeoutline='orange', outline=color_pto, tags=track.callsign+'wp')
                 # point_ident = canvas.create_text(rect_x,rect_y,text='+',font=('Helvetica',font_size), fill='yellow', anchor = 'center',justify = 'center',activefill='orange',tags=track.callsign+'wp')
 
             def clicked_on_waypoint(e, point_coord=a.pos(), point_name=a.fix):
@@ -697,6 +737,12 @@ class PpDisplay(RaDisplay):
         # for a in [wp for wp in track.route if wp.type==Route.WAYPOINT]:
         # JRAR: include both Waypoints and TLPV points
         route_list_wl = [wp for wp in track.route]
+        # Indice del primer punto de parada. Los tramos POSTERIORES a el se
+        # pintan en gris: el avion se para ahi y no va a volar el resto. El
+        # tramo que llega al punto sigue en amarillo, porque ese si lo vuela.
+        # Se recalcula en cada repintado, asi que al quitar o poner un punto
+        # de parada los colores se rehacen solos hasta el siguiente, si lo hay.
+        i_parada = next((i for (i, wp) in enumerate(route_list_wl) if wp.stop), None)
         for i_wl, a in enumerate(route_list_wl):
             # Punto siguiente a fix_next: si el avion pasa fix_next mientras se define el nuevo punto,
             # GTA lo inserta antes de este (fix_after)
@@ -711,7 +757,11 @@ class PpDisplay(RaDisplay):
             #    canvas.create_text(pto,text=a.fix,fill='yellow',tag=track.callsign+'wp',anchor=tix.SE,font='-*-Helvetica-*--*-10-*-')
             #    canvas.create_text(pto,text=eto,fill='yellow',tag=track.callsign+'wp',anchor=tix.NE,font='-*-Helvetica-*--*-10-*-')
             line = prev_pto+pto
-            line_ident = canvas.create_line(line, fill='yellow', width=size, activefill='orange', tags=track.callsign+'wl')
+            if i_parada is not None and i_wl > i_parada:
+                color_tramo = ROUTE_STOPPED_COLOR
+            else:
+                color_tramo = 'yellow'
+            line_ident = canvas.create_line(line, fill=color_tramo, width=size, activefill='orange', tags=track.callsign+'wl')
 
             def clicked_on_wayline(e, prev_coord=prev_pto, next_coord=pto, point_next=a.fix, fix_after=fix_after_wl):
                 if e is not None:
@@ -1019,6 +1069,13 @@ class PpDisplay(RaDisplay):
         vt.track = f.track
         vt.rate = f.get_rate_descend()
         vt.ias = f.ias
+        # IAS objetivo y motivo, para la flecha de tendencia de la linea 3
+        vt.tgt_ias = getattr(f, 'tgt_ias_shown', None)
+        vt.ias_why = getattr(f, 'ias_why', '')
+        vt.rate_why = getattr(f, 'rate_why', 'STD')
+        vt.std_rate = getattr(f, 'std_rate', True)
+        vt.decel = getattr(f, 'decel', None)
+        vt.std_decel = getattr(f, 'std_decel', True)
         vt.adep = f.adep
         sector_list = self.sector.split(",")
         vt.local_dep = False
@@ -1084,6 +1141,11 @@ class PpDisplay(RaDisplay):
                 (rate, force) = value
                 return self.sendMessage({"message": "set_rate", "cs": f.callsign,
                                          "rate": rate, "force": force})
+        if item == 'decel':
+            if action == 'update':
+                (decel, force) = value
+                return self.sendMessage({"message": "set_decel", "cs": f.callsign,
+                                         "decel": decel, "force": force})
         if item == 'hdg':
             if action == 'update':
                 (hdg, opt, flagLLZ) = value

@@ -104,6 +104,19 @@ _PARAM_BOOL += ('pvh',)
 _PARAM_NUM += ('refresco_aire',)
 # Botonera del controlador: extendida (4 filas, estilo SACTA) o simple de torre (3 filas)
 _PARAM_BOOL += ('botonera_ext',)
+# Velocidades por fase segun la ATC Performance Database (fichero atc_pfdb.txt):
+#   pfdb             on/off. Con off se vuela solo con las tablas de BADA.
+#   pfdb_mcs_fl      por debajo de este FL una llegada va a la minima limpia (MCS),
+#                    y por encima el MCS es el suelo de lo que puede pedir el ATC.
+#   pfdb_final_dist  NM al umbral a los que, sin datos PFDB y con el LLZ
+#                    interceptado, se reduce a la velocidad de final.
+#   pfdb_vat_dist    NM al umbral a los que se reduce a Vat.
+_PARAM_BOOL += ('pfdb',)
+_PARAM_NUM += ('pfdb_mcs_fl', 'pfdb_final_dist', 'pfdb_vat_dist',
+                'decel_descenso', 'decel_nivelado', 'decel_min', 'decel_max',
+                'ias_max_baja', 'ias_max_baja_fl', 'final_tol_rumbo',
+                'app_1mn_dist', 'vel_app_dist')
+_PARAM_LIST += ('ias_max_baja_exentos',)
 _PARAM_KEYS = _PARAM_BOOL + _PARAM_NUM + _PARAM_LIST + _PARAM_STR + _PARAM_MAP
 
 
@@ -182,6 +195,35 @@ def _default_params(name, aps, sectors, ads=None):
     #   False -> simple de torre, tres filas (la de la version clasica C:\GAMMA)
     # Por defecto la extendida, que es lo que hacia GAMMA_GLOBAL en todos los escenarios.
     p['botonera_ext'] = True
+    p['pfdb'] = True
+    p['pfdb_mcs_fl'] = 70
+    p['pfdb_final_dist'] = 10
+    # Distancia al umbral a la que se manda Vat. Era 4 NM cuando habia un
+    # escalon de 160 kt desde la milla 10. Quitado el escalon, el avion frena
+    # a 0.5 kt/s y necesita todo el final para pasar de MCS a Vat: con 10 NM
+    # la frenada sale continua y pasa por 160 kt justo en la milla 4, que es
+    # lo que hacia el escalon. Con 4 NM cruzaria el umbral a 178 kt.
+    p['pfdb_vat_dist'] = 10
+    # Limite de aceleracion/deceleracion en vuelo (kt/s). En descenso el avion
+    # no frena como en nivelado. 1.5 es el valor de siempre (90 kt/min).
+    p['decel_descenso'] = 0.5
+    p['decel_nivelado'] = 1.5
+    p['decel_min'] = 0.1
+    p['decel_max'] = 5
+    # Tope de velocidad a baja cota: 250 kt IAS por debajo de FL100 (SERA.6001,
+    # AIP Espana ENR 1.3 y ENR 1.4). Se aplica a TODOS los tipos y solo al
+    # perfil, no a lo que ordene el pseudopiloto. Con ias_max_baja = 0 se
+    # desactiva. En 'exentos', los tipos aprobados para superarla.
+    p['ias_max_baja'] = 250
+    p['ias_max_baja_fl'] = 100
+    p['ias_max_baja_exentos'] = []
+    # Grados de desviacion del curso final que se admiten para tratar a un
+    # avion autorizado como si ya estuviera en final (ver Aircraft.en_final)
+    p['final_tol_rumbo'] = 45
+    # NM al umbral desde los que se aplica 'vel_APP' (perfil del escenario)
+    p['vel_app_dist'] = 10
+    # NM al umbral a partir de los cuales manda 'vel_1MN'
+    p['app_1mn_dist'] = 1
     return p
 
 

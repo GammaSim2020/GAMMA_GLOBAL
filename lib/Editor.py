@@ -186,7 +186,7 @@ class EditDisplay(RaDisplay):
             # TODO: JRAR This synchronization problem should be looked into in more detail
             if new.callsign in self.killed_flights: return
             if new.callsign not in [f.callsign for f in self.flights]:
-                vt = VisTrack(self,self.vt_handler,self.do_scale,self.undo_scale)
+                vt = VisTrack(self,self.vt_handler,self.do_scale,self.undo_scale, intensity=self.track_intensity())
                 #Setting mode implicitly configures label
                 vt.mode = 'pp'
                 vt.l_font_size=self.label_font_size

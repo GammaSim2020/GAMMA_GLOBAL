@@ -76,7 +76,7 @@ class UCS(RaDisplay):
 
         self.flights = flights
         for f in self.flights:
-            vt = VisTrack(self, self.vt_handler, self.do_scale, self.undo_scale)
+            vt = VisTrack(self, self.vt_handler, self.do_scale, self.undo_scale, intensity=self.track_intensity())
             vt.adep = f.adep
             vt.ades = f.ades
             vt.local_dep = self._is_local_ad(vt.adep)
@@ -371,7 +371,7 @@ class UCS(RaDisplay):
                 return
             # Check whether this is a new flight
             if new.callsign not in self._flights_by_cs:
-                vt = VisTrack(self, self.vt_handler, self.do_scale, self.undo_scale)
+                vt = VisTrack(self, self.vt_handler, self.do_scale, self.undo_scale, intensity=self.track_intensity())
                 vt.adep = new.adep
                 vt.ades = new.ades
                 sector_list = self.sector.split(",")
@@ -429,7 +429,7 @@ class UCS(RaDisplay):
             self._tracks_flights = {}
 
             for f in self.flights:
-                vt = VisTrack(self, self.vt_handler, self.do_scale, self.undo_scale)
+                vt = VisTrack(self, self.vt_handler, self.do_scale, self.undo_scale, intensity=self.track_intensity())
                 vt.adep = f.adep
                 vt.ades = f.ades
                 # Con posiciones multisector ('A,B') self.sector no es clave de local_ads (KeyError)

@@ -74,9 +74,22 @@ def ra_clearbinds(object):
 def ra_tag_bind(canvas, tag_or_id, sequence, func):
     """Creates a tag binding and stores information for later deletion"""
     if tag_or_id is None:
+        # Sin item no hay binding posible. Antes se perdia en silencio, que es
+        # como se quedaban etiquetas sin responder al boton central.
+        logging.debug('ra_tag_bind ignorado (item None) para ' + str(sequence))
         return
     funcid = canvas.tag_bind(tag_or_id, sequence, func, add=True)
     _tag_binds.append((canvas, tag_or_id, sequence, funcid))
+
+
+def ra_tag_is_bound(canvas, tag_or_id, sequence):
+    """True si hay un binding registrado para ese item/tag y esa secuencia"""
+    if tag_or_id is None:
+        return False
+    for (c, tag, seq, funcid) in _tag_binds:
+        if c == canvas and tag == tag_or_id and seq == sequence:
+            return True
+    return False
 
 
 def ra_tag_unbind(canvas_remove, tag_remove, sequence_remove):
@@ -3508,8 +3521,18 @@ class SmartColor(object):
         rgb1 = [red, green, blue]
         hsv = self.RGBtoHSV(rgb1, 65535)
         v = hsv[2]*factor
+        s = hsv[1]
         if v > 1.0:
+            # Al subir el brillo por encima del maximo NO recortamos la V:
+            # hacerlo igualaba los colores oscuros con sus equivalentes
+            # claros (green4 acababa siendo exactamente 'green', orange4
+            # casi 'orange', '#bdbdbd' blanco...), con lo que se perdia la
+            # distincion asumido / no asumido. En su lugar el exceso de luz
+            # se convierte en blanco bajando la saturacion: el tono se
+            # mantiene y los pares oscuro/claro siguen diferenciandose.
+            s = s/v
             v = 1.0
+        hsv[1] = s
         hsv[2] = v
         rgb2 = self.HSVtoRGB(hsv, 65535)
         
@@ -3607,6 +3630,11 @@ class SmartColor(object):
         return "#%04x%04x%04x" % rgb
    
 
+# Cada cuantos ms se repinta como mucho mientras se arrastra un slider de
+# brillo. Con 0 se repinta en cada paso, que es lo que se hacia antes.
+BRIGHTNESS_REFRESH_MS = 40
+
+
 class RaBrightness(RaFrame):
     """Brightness control frame"""
     def __init__(self, master, callback, intensity, **kw):
@@ -3641,12 +3669,31 @@ class RaBrightness(RaFrame):
                             'troughcolor': self.bd}
 
         cb = self.callback
+        self._brightness_pending = None
 
-        def changed(*args):
+        def apply_now():
+            self._brightness_pending = None
             A = (1.0-0.35)/25
             B = 1.0
-            cb({"GLOBAL": A*gvar.get()+B, "TRACKS": A*tvar.get()+B,
-                      "MAP": A*mvar.get()+B, "LADS": A*lvar.get()+B})
+            try:
+                cb({"GLOBAL": A*gvar.get()+B, "TRACKS": A*tvar.get()+B,
+                    "MAP": A*mvar.get()+B, "LADS": A*lvar.get()+B})
+            except:
+                # El panel puede haberse cerrado con un repintado pendiente
+                logging.debug("Brillo: repintado descartado", exc_info=True)
+
+        def changed(*args):
+            # Arrastrar un slider genera un evento por cada paso de 1. Si se
+            # repinta en todos, el bucle de Tk no llega a atender al raton: el
+            # cursor del slider se queda clavado y luego pega un salto. Asi se
+            # repinta como mucho cada BRIGHTNESS_REFRESH_MS y siempre con el
+            # ultimo valor, porque apply_now lee las variables al ejecutarse.
+            if not BRIGHTNESS_REFRESH_MS:
+                apply_now()
+                return
+            if self._brightness_pending is None:
+                self._brightness_pending = self.contents.after(
+                    BRIGHTNESS_REFRESH_MS, apply_now)
 
         for t, v in (("G", gvar), ("P", tvar), ("M", mvar), ("L", lvar)):
             f = tix.Frame(self.contents, background=self.bd)
@@ -3662,13 +3709,22 @@ class RaBrightness(RaFrame):
         del(self.callback)
     
     
+# Diferencia (kt) a partir de la cual la etiqueta del pseudopiloto considera
+# que la IAS objetivo aun no se ha alcanzado y dibuja la flecha de tendencia.
+IAS_TREND_KT = 3.0
+
+
 class VisTrack(object):  # ensure a new style class
     """Visual representation of a radar track on either a pseudopilot display
     or a controller display"""
     
     allitems = ['cs', 'alt', 'rate', 'cfl', 'tfl', 'rfl', 'gs', 'mach', 'wake', 'lrwy', 'ltype', 'spc', 'echo', 'rutrod', 'holdp', 'emg',
                 'stand_sid', 'stand', 'hdg', 'dir', 'fhdg', 'pac', 'vac', 'trans', 'to_do', 'thr_nm', 'thr_min', 'tfto', 'colat', 'rules', 'adep',
-                'ades', 'r_speed', 'r_head', 'r_rate', 'osf_act', 'sidok', 'pvh_notes']
+                'ades', 'r_speed', 'r_head', 'r_rate', 'osf_act', 'sidok', 'pvh_notes',
+                'ias', 'ias_arrow', 'tgt_ias', 'ias_why', 'vrate', 'decel']
+    # Items de etiqueta cuyo color hay que refrescar al cambiar el brillo:
+    # los de allitems mas los que no estan listados ahi.
+    intensity_items = allitems + ['gate', 'colat_app', 'opc']
     timer_id = None  # Whenever there are timer based callbacks pending, this is set
     timer_callbacks = []  # List of timer based callbacks and args
     ON, OFF = True, False  
@@ -3743,6 +3799,13 @@ class VisTrack(object):  # ensure a new style class
         self.tfto           = 2.0
         self.t_takeoff      = None
         self.ias            = 200
+        self.tgt_ias        = None  # IAS objetivo (etiqueta del pseudopiloto)
+        self.ias_arrow      = '  '  # Flecha de tendencia de la IAS
+        self.ias_why        = ''    # Motivo de la IAS objetivo
+        self.std_rate       = True  # Rate estandar (False: lo ha puesto el PP)
+        self.rate_why       = 'STD'  # STD, PP o GP (senda de planeo)
+        self.decel          = None  # Limite de aceleracion vigente (kt/s)
+        self.std_decel      = True  # Limite estandar (False: lo ha puesto el PP)
         self.ias_max        = 340
         self.ias_min        = 100
         self.wake           = 'H'
@@ -3883,6 +3946,9 @@ class VisTrack(object):  # ensure a new style class
         for i in self._item_refresh_list:
             self._l.refresh(i)
         self._item_refresh_list = []
+        if self._l._needs_reformat:
+            # Algun item ha cambiado de ancho: hay que recolocar la linea.
+            self._l.reformat()
         # Move moveable elements        
         self._c.move(st, dx, dy)
         # Update position variables:
@@ -3946,6 +4012,16 @@ class VisTrack(object):  # ensure a new style class
             except:
                 logging.warning("Error recovering label for %s" % self.cs, exc_info=True)
             return
+
+        # La etiqueta esta pintada pero se ha quedado sin bindings: redraw_l()
+        # interrumpido a medias, o un arrastre con boton central que no llego a
+        # soltarse sobre el item. Se recrean sin repintar (es barato).
+        if not self.plot_only and not self._l.bindings_ok():
+            logging.debug("Recreando bindings de la etiqueta de %s" % self.cs)
+            try:
+                self._l.create_bindings()
+            except:
+                logging.warning("Error recreating label bindings for %s" % self.cs, exc_info=True)
 
         for i_name in self.allitems:
             self._l.refresh(i_name)
@@ -4490,11 +4566,19 @@ class VisTrack(object):  # ensure a new style class
         self._l.trans.color.set(self.color.get_basecolor())
         self._l.mach.color.set(self.color.get_basecolor())
         self._l.gs.color.set(self.color.get_basecolor())
+        self._l.ias.color.set(self.color.get_basecolor())
+        self._l.ias_arrow.color.set(self.color.get_basecolor())
+        self._l.tgt_ias.color.set(self.color.get_basecolor())
+        self._l.ias_why.color.set(self.color.get_basecolor())
+        self._l.vrate.color.set(self.color.get_basecolor())
+        self._l.decel.color.set(self.color.get_basecolor())
+        # if self._l.wake.vt.assumed and self._l.wake.vt.wake in ('H', 'J'):
         # Los sufijos RECAT ('H+', 'L-'...) no cambian la categoria de estela:
         # ver Aircraft.wake_cat. Antes 'L-' se quedaba sin su color por no estar
         # en la lista, y lo mismo cualquier variante nueva.
         if Aircraft.wake_cat(self._l.wake.vt.wake) in ('H', 'J'):
             self._l.wake.color.set('yellow')
+        # elif self._l.wake.vt.assumed and self._l.wake.vt.wake in ('L'):
         elif Aircraft.wake_cat(self._l.wake.vt.wake) == 'L':
             self._l.wake.color.set('white')
         else:
@@ -4536,11 +4620,19 @@ class VisTrack(object):  # ensure a new style class
         self._l.trans.color.set(self.color.get_basecolor())
         self._l.mach.color.set(self.color.get_basecolor())
         self._l.gs.color.set(self.color.get_basecolor())
+        self._l.ias.color.set(self.color.get_basecolor())
+        self._l.ias_arrow.color.set(self.color.get_basecolor())
+        self._l.tgt_ias.color.set(self.color.get_basecolor())
+        self._l.ias_why.color.set(self.color.get_basecolor())
+        self._l.vrate.color.set(self.color.get_basecolor())
+        self._l.decel.color.set(self.color.get_basecolor())
+        # if self._l.wake.vt.assumed and self._l.wake.vt.wake in ('H', 'J'):
         # Los sufijos RECAT ('H+', 'L-'...) no cambian la categoria de estela:
         # ver Aircraft.wake_cat. Antes 'L-' se quedaba sin su color por no estar
         # en la lista, y lo mismo cualquier variante nueva.
         if Aircraft.wake_cat(self._l.wake.vt.wake) in ('H', 'J'):
             self._l.wake.color.set('yellow')
+        # elif self._l.wake.vt.assumed and self._l.wake.vt.wake in ('L'):
         elif Aircraft.wake_cat(self._l.wake.vt.wake) == 'L':
             self._l.wake.color.set('white')
         else:
@@ -4680,32 +4772,21 @@ class VisTrack(object):  # ensure a new style class
         if value == self._intensity:
             return
         self._intensity = value
+        # Color base de la pista. Varios items de la etiqueta (tfl, rfl,
+        # colat, rules, adep, ades, r_speed, r_head, r_rate, dir, fhdg...)
+        # no tienen SmartColor propio: comparten este mismo objeto, asi que
+        # hay que refrescarlo o se quedarian con el brillo anterior y la
+        # etiqueta se veria con dos tonos distintos a la vez.
+        self.color.set_intensity(value)
         # refresh Label items
-        self._l.cs.color.set_intensity(value)
-        self._l.osf_act.color.set_intensity(value)
-        self._l.to_do.color.set_intensity(value)
-        self._l.alt.color.set_intensity(value)
-        self._l.rate.color.set_intensity(value)
-        self._l.cfl.color.set_intensity(value)
-        self._l.stand_sid.color.set_intensity(value)
-        self._l.stand.color.set_intensity(value)
-        self._l.echo.color.set_intensity(value)
-        self._l.rutrod.color.set_intensity(value)
-        self._l.pvh_notes.color.set_intensity(value)
-        self._l.gate.color.set_intensity(value)
-        self._l.holdp.color.set_intensity(value)
-        self._l.sidok.color.set_intensity(value)
-        self._l.lrwy.color.set_intensity(value)
-        self._l.spc.color.set_intensity(value)
-        self._l.ltype.color.set_intensity(value)
-        self._l.trans.color.set_intensity(value)
-        self._l.mach.color.set_intensity(value)
-        self._l.gs.color.set_intensity(value)
-        self._l.wake.color.set_intensity(value)
-        self._l.thr_nm.color.set_intensity(value)
-        self._l.thr_min.color.set_intensity(value)
-        self._l.tfto.color.set_intensity(value)
-        self._l.hdg.color.set_intensity(value)
+        for item_name in self.intensity_items:
+            item = getattr(self._l, item_name, None)
+            if item is None:
+                continue
+            try:
+                item.color.set_intensity(value)
+            except AttributeError:
+                pass
         # refresh leader label
         self.refresh_leader()
         # Redraw plot, speed vector and history points
@@ -5415,6 +5496,12 @@ class VisTrack(object):  # ensure a new style class
         except: pass  # This is to account for the first time it is set
         setattr(self, '_'+item, value)
         if self.visible:
+            # std_rate y std_decel no tienen item propio en la etiqueta: van
+            # pegados al valor que acompanan, asi que se repinta ese.
+            if item in ('std_rate', 'rate_why'):
+                item = 'vrate'
+            elif item == 'std_decel':
+                item = 'decel'
             self._item_refresh_list.append(item)
             if item == 'alt':
                 self._item_refresh_list.append('cfl')
@@ -5423,6 +5510,23 @@ class VisTrack(object):  # ensure a new style class
             if item == 'hdg':
                 self._item_refresh_list.append('fhdg')
                 self._item_refresh_list.append('dir')
+            if item in ('ias', 'tgt_ias', 'ias_why'):
+                # Los tres se pintan juntos: la flecha depende de la diferencia
+                # entre la IAS actual y la objetivo, asi que cualquiera de los
+                # tres que cambie obliga a repintar el grupo. Una sola vez: en
+                # un mismo ciclo suelen cambiar los tres, y cada refresco de
+                # 'ias_arrow' ya repinta los tres.
+                if 'ias_arrow' not in self._item_refresh_list:
+                    self._item_refresh_list.append('ias_arrow')
+                # La aceleracion aparece y desaparece con la tendencia, asi
+                # que cualquier cambio de la IAS o del objetivo la repinta.
+                if 'decel' not in self._item_refresh_list:
+                    self._item_refresh_list.append('decel')
+            if item == 'rate':
+                # El mismo valor pinta la flecha de nivel ('rate') y el rate
+                # en cifras de la linea 3 ('vrate').
+                if 'vrate' not in self._item_refresh_list:
+                    self._item_refresh_list.append('vrate')
 
 
     cs = property(lambda s: s.get_label_item('cs'), lambda s, v: s.set_label_item('cs', v))
@@ -5462,6 +5566,14 @@ class VisTrack(object):  # ensure a new style class
     r_speed = property(lambda s: s.get_label_item('r_speed'), lambda s, v: s.set_label_item('r_speed', v))
     r_head = property(lambda s: s.get_label_item('r_head'), lambda s, v: s.set_label_item('r_head', v))
     r_rate = property(lambda s: s.get_label_item('r_rate'), lambda s, v: s.set_label_item('r_rate', v))
+    ias = property(lambda s: s.get_label_item('ias'), lambda s, v: s.set_label_item('ias', v))
+    ias_arrow = property(lambda s: s.get_label_item('ias_arrow'), lambda s, v: s.set_label_item('ias_arrow', v))
+    tgt_ias = property(lambda s: s.get_label_item('tgt_ias'), lambda s, v: s.set_label_item('tgt_ias', v))
+    ias_why = property(lambda s: s.get_label_item('ias_why'), lambda s, v: s.set_label_item('ias_why', v))
+    std_rate = property(lambda s: s.get_label_item('std_rate'), lambda s, v: s.set_label_item('std_rate', v))
+    rate_why = property(lambda s: s.get_label_item('rate_why'), lambda s, v: s.set_label_item('rate_why', v))
+    decel = property(lambda s: s.get_label_item('decel'), lambda s, v: s.set_label_item('decel', v))
+    std_decel = property(lambda s: s.get_label_item('std_decel'), lambda s, v: s.set_label_item('std_decel', v))
     osf_act = property(lambda s: s.get_label_item('osf_act'), lambda s, v: s.set_label_item('osf_act', v))
 
     def destroy(self):
@@ -5480,19 +5592,22 @@ class VisTrack(object):  # ensure a new style class
                             0:['cs', 'spc', 'stand_sid'],
                             1:['ltype', 'wake', 'spc', 'lrwy', 'spc', 'echo'],
                             2:['gs', 'spc', 'alt', 'rate', 'cfl', 'spc', 'trans'],
-                            3:['hdg', 'dir', 'fhdg'],
+                            3:['hdg', 'dir', 'fhdg', 'spc', 'ias', 'ias_arrow', 'tgt_ias', 'spc', 'ias_why',
+                                'spc', 'vrate', 'spc', 'decel'],
                             4:['thr_nm', 'spc', 'thr_min']},
                 'pp-ground': {-1:['pac', 'vac', 'emg', 'to_do'],
                             0:['cs', 'spc', 'stand_sid'],
                             1:['ltype', 'wake', 'spc', 'lrwy', 'spc', 'echo'],
                             2:['gs', 'spc', 'alt', 'rate', 'cfl', 'spc', 'trans'],
-                            3:['hdg', 'dir', 'fhdg'],
+                            3:['hdg', 'dir', 'fhdg', 'spc', 'ias', 'ias_arrow', 'tgt_ias', 'spc', 'ias_why',
+                                'spc', 'vrate', 'spc', 'decel'],
                             4:['thr_nm', 'spc', 'thr_min']},
                 'pp-mach': {-1:['pac', 'vac', 'emg', 'to_do'],
                             0:['cs', 'spc', 'stand_sid'],
                             1:['ltype', 'wake', 'spc', 'lrwy', 'spc', 'echo'],
                             2:['mach', 'spc', 'alt', 'rate', 'cfl', 'spc', 'trans'],
-                            3:['hdg', 'dir', 'fhdg'],
+                            3:['hdg', 'dir', 'fhdg', 'spc', 'ias', 'ias_arrow', 'tgt_ias', 'spc', 'ias_why',
+                                'spc', 'vrate', 'spc', 'decel'],
                             4:['thr_nm', 'spc', 'thr_min']},
                 'atc-nocorrel': {-1:['pac', 'vac', 'emg'],
                             0:['trans'],
@@ -5557,7 +5672,7 @@ class VisTrack(object):  # ensure a new style class
                             0:['cs'],
                             1:['alt', 'rate', 'cfl', 'spc', 'tfl', 'spc', 'colat'],
                             2:['gs', 'wake', 'spc', 'echo'],
-                            3:['ltype', 'spc', 'rfl''spc', 'rules', 'spc', 'adep', 'spc', 'ades', 'spc'],
+                            3:['ltype', 'spc', 'rfl', 'spc', 'rules', 'spc', 'adep', 'spc', 'ades', 'spc'],
                             4:['thr_nm', 'spc', 'thr_min', 'trans']}}
 
 
@@ -5609,6 +5724,19 @@ class VisTrack(object):  # ensure a new style class
             self.r_rate = self.LabelItem(vt)
             self.gs = self.LabelItem(vt)
             self.gs.color = SmartColor(vt.color.get_basecolor())
+            # Velocidad indicada y su tendencia (etiqueta del pseudopiloto)
+            self.ias = self.LabelItem(vt)
+            self.ias.color = SmartColor(vt.color.get_basecolor())
+            self.ias_arrow = self.LabelItem(vt)
+            self.ias_arrow.color = SmartColor(vt.color.get_basecolor())
+            self.tgt_ias = self.LabelItem(vt)
+            self.tgt_ias.color = SmartColor(vt.color.get_basecolor())
+            self.ias_why = self.LabelItem(vt)
+            self.ias_why.color = SmartColor(vt.color.get_basecolor())
+            self.vrate = self.LabelItem(vt)
+            self.vrate.color = SmartColor(vt.color.get_basecolor())
+            self.decel = self.LabelItem(vt)
+            self.decel.color = SmartColor(vt.color.get_basecolor())
             self.thr_nm = self.LabelItem(vt)
             self.thr_nm.color = SmartColor(vt.color.get_basecolor())
             self.thr_min = self.LabelItem(vt)
@@ -5687,6 +5815,8 @@ class VisTrack(object):  # ensure a new style class
             self.vac.color = SmartColor('')
             
             self._old_font_size = 0
+            self._needs_reformat = False  # Algun item ha cambiado de ancho
+            self._w_cache = {}            # texto -> ancho en pixeles
                         
             self.format = self.vt.label_format  # By default, 'pp'
             self.items = []  # They are calculated at reformat time
@@ -5700,11 +5830,21 @@ class VisTrack(object):  # ensure a new style class
             c = self.vt._c  # tix.Canvas
             s = self.vt.id
             
-            for i in self.items:
-                ra_cleartagbinds(self[i].i, c)
-                self[i].i = None
-            c.delete(s+'labelitem')
-            self.items = []
+            try:
+                for i in self.items:
+                    item = getattr(self, i, None)
+                    if item is None:
+                        # Nombre de item que no existe como atributo (p.ej. una
+                        # coma olvidada en formats). Antes abortaba el borrado y
+                        # la etiqueta se quedaba pintada pero sin bindings.
+                        logging.error('Label.delete: item desconocido %r' % (i,))
+                        continue
+                    ra_cleartagbinds(item.i, c)
+                    item.i = None
+            finally:
+                # Pase lo que pase hay que dejar la etiqueta en un estado limpio
+                c.delete(s+'labelitem')
+                self.items = []
             
         def destroy(self):
             self.delete()
@@ -5735,6 +5875,22 @@ class VisTrack(object):  # ensure a new style class
                 c.itemconfig(i.i, tags=(s, s+'labelitem', s+'label', 'track'))
                     
             # Create bindings
+            self.create_bindings()
+
+        def create_bindings(self):
+            """(Re)crea los bindings de raton de los items de la etiqueta.
+
+            Separado de redraw() para poder repararlos sin repintar: si redraw()
+            se interrumpe a medias (la excepcion se traga en VisTrack.redraw) o
+            un arrastre con el boton central no llega a soltarse sobre el item,
+            la etiqueta se queda en pantalla pero sin responder al raton.
+            """
+            # Partimos de cero: ra_tag_bind usa add=True y duplicaria handlers
+            for i_name in set(self.items):
+                item = getattr(self, i_name, None)
+                if item is not None and item.i is not None:
+                    ra_cleartagbinds(item.i, self.c)
+
             # Common bindings
             ra_tag_bind(self.c, self.cs.i, "<Button-1>", self.cs_b1)
             ra_tag_bind(self.c, self.cs.i, "<Button-2>", self.cs_b2)
@@ -5756,6 +5912,7 @@ class VisTrack(object):  # ensure a new style class
                 ra_tag_bind(self.c, self.gs.i, "<Button-1>", self.change_speed)
                 ra_tag_bind(self.c, self.mach.i, "<Button-1>", self.change_speed)
                 ra_tag_bind(self.c, self.hdg.i, "<Button-1>", self.change_heading)
+                ra_tag_bind(self.c, self.decel.i, "<Button-1>", self.change_decel)
 
             # ATC bindings
             elif self.vt.mode == 'atc':
@@ -5769,6 +5926,76 @@ class VisTrack(object):  # ensure a new style class
                 ra_tag_bind(self.c, self.holdp.i, "<Button-1>", self.change_holdp)
                 ra_tag_bind(self.c, self.sidok.i, "<Button-1>", self.change_sidok)
 
+        def _b2_drag_in_progress(self):
+            """True mientras se arrastra un item de la etiqueta con el boton central.
+
+            Durante el arrastre el <Button-2> esta quitado a proposito, asi que
+            no hay que "repararlo". Se detecta por el <ButtonRelease-2>, que solo
+            existe mientras dura el arrastre; si la etiqueta se ha redibujado por
+            el camino el binding ya no esta y el arrastre se da por terminado.
+            """
+            for name in ('cs', 'trans', 'stand_sid', 'ltype'):
+                item = getattr(self, name, None)
+                if item is not None and item.i is not None and \
+                        ra_tag_is_bound(self.c, item.i, "<ButtonRelease-2>"):
+                    return True
+            return False
+
+        def bindings_ok(self):
+            """Comprueba que el callsign conserva sus bindings de raton"""
+            if self.cs.i is None:
+                return True  # No hay etiqueta; de eso se ocupa VisTrack.refresh
+            if self._b2_drag_in_progress():
+                return True
+            for seq in ("<Button-1>", "<Button-2>", "<Button-3>"):
+                if not ra_tag_is_bound(self.c, self.cs.i, seq):
+                    return False
+            return True
+
+        def _restore_b2(self, item, callback):
+            """Devuelve el <Button-2> del item al terminar un arrastre.
+
+            Si la etiqueta se ha redibujado durante el arrastre, item.i ya es
+            otro (o None): sin esta comprobacion el binding se perdia (None, que
+            ra_tag_bind ignora) o se duplicaba (id nuevo que redraw ya bindeo).
+            """
+            if item.i is None:
+                self.vt.redraw_l()
+                return
+            if not ra_tag_is_bound(self.c, item.i, "<Button-2>"):
+                ra_tag_bind(self.c, item.i, "<Button-2>", callback)
+
+        def ias_evolucionando(self):
+            """True si la IAS todavia va camino de su objetivo.
+
+            Lo usan la flecha de tendencia, la IAS objetivo y el limite de
+            aceleracion: los tres solo tienen sentido mientras la velocidad
+            esta cambiando. getattr con defecto porque un VisTrack recien
+            creado aun no ha pasado por update_track y reformat() refresca
+            igual.
+            """
+            vt = self.vt
+            try:
+                return abs(getattr(vt, 'tgt_ias', None) - getattr(vt, 'ias', None)) \
+                    >= IAS_TREND_KT
+            except TypeError:
+                return False
+
+        def measure(self, text):
+            """Ancho en pixeles del texto, con cache.
+
+            lf.measure() es una llamada a Tcl, y aqui se necesita una vez por
+            item que cambia de texto, por pista y por actualizacion. Los
+            textos se repiten muchisimo (cifras de tres digitos, codigos de
+            cuatro letras), asi que la cache acierta casi siempre.
+            """
+            try:
+                return self._w_cache[text]
+            except KeyError:
+                w = self.vt._l_font.measure(text)
+                self._w_cache[text] = w
+                return w
+
         def reformat(self):
             """Recalculates the text for the label items, and the new label geometry"""
             vt = self.vt  # Parent track object
@@ -5776,12 +6003,16 @@ class VisTrack(object):  # ensure a new style class
             if vt.l_font_size != self._old_font_size:
                 lf.configure(size=vt.l_font_size)
                 self._old_font_size = vt.l_font_size
+                self._w_cache = {}  # Otro tamano de letra, otros anchos
                 
             # Refresh items text and color
             for i_name in vt.allitems:
                 self.refresh(i_name)
                 
             # Label geometry
+            # self.items se rehace entera: si no, cada reformat() suelto (cambio
+            # de tamano de fuente, tfl_db1...) la iba duplicando.
+            self.items = []
             lw = mlw = 40  # Label Width initially Minimum label width
             lh = 4  # Initial label height
             line_height = lf.metrics('ascent')
@@ -5790,11 +6021,17 @@ class VisTrack(object):  # ensure a new style class
                 line_width = 4
                 x_offset = vt.label_x+2  # Left click on callsign to move labels
                 for item in items:
-                    self[item].w = lf.measure(self[item].t)
-                    line_width += self[item].w
-                    self[item].x = x_offset
-                    x_offset += self[item].w
-                    self[item].y = vt.label_y + line_no * line_height
+                    li = getattr(self, item, None)
+                    if li is None:
+                        # Un nombre mal escrito en formats no puede tumbar toda
+                        # la etiqueta: se salta el item y se deja constancia.
+                        logging.error('Label.reformat: item desconocido %r en el formato %r' % (item, self.format))
+                        continue
+                    li.w = self.measure(li.t)
+                    line_width += li.w
+                    li.x = x_offset
+                    x_offset += li.w
+                    li.y = vt.label_y + line_no * line_height
                     self.items.append(item)
                 lw = max(lw, line_width)
                 lh = lh + line_height
@@ -5808,6 +6045,9 @@ class VisTrack(object):  # ensure a new style class
             for i in self.items:
                 if self[i].i is not None:
                     vt._c.coords(self[i].i, self[i].x, self[i].y)
+            # Todo recolocado y remedido: la marca vuelve a cero. Se pone aqui
+            # y no al entrar porque el bucle de refresh() de arriba la activa.
+            self._needs_reformat = False
                     
         def update_item_color(self, item, basecolor):
             if item.color.get_basecolor() == basecolor:
@@ -5838,6 +6078,54 @@ class VisTrack(object):  # ensure a new style class
                 self.vt.label_format = self.format
                 self.gs.t = "%02d" % round(vt.gs/10)
 
+            elif i == 'ias':
+                try:
+                    self.ias.t = 'I%03d' % int(round(vt.ias))
+                except (AttributeError, TypeError, ValueError):
+                    self.ias.t = '    '
+            elif i in ('ias_arrow', 'tgt_ias', 'ias_why'):
+                # El MOTIVO se ve siempre: tanto evolucionando hacia otra IAS
+                # como ya en ella, porque dice por que vuela a esa velocidad.
+                # La flecha y la IAS objetivo, como las del nivel: solo
+                # mientras el objetivo no se ha alcanzado.
+                # getattr con defecto: un VisTrack recien creado todavia no
+                # ha pasado por update_track, y reformat() refresca igual.
+                tgt = getattr(vt, 'tgt_ias', None)
+                self.ias_why.t = '%-4s' % (getattr(vt, 'ias_why', '') or '')
+                if not self.ias_evolucionando():
+                    # Anchos fijos (como hace 'rate' con la flecha del nivel)
+                    # para no obligar a reformatear la etiqueta entera.
+                    self.ias_arrow.t = '  '
+                    self.tgt_ias.t = '   '
+                else:
+                    delta = tgt - getattr(vt, 'ias', None)
+                    self.ias_arrow.t = unichr(8593) if delta > 0 else unichr(8595)
+                    self.tgt_ias.t = '%03d' % int(round(tgt))
+            elif i == 'vrate':
+                # Rate de ascenso o descenso en pies/minuto, solo cuando
+                # aplica (el avion sube o baja), y de donde sale: STD si lo
+                # pone el modelo, PP si lo ha ordenado el pseudopiloto.
+                r = getattr(vt, 'rate', 0.) or 0.
+                if abs(r) < 50.:
+                    self.vrate.t = ''
+                else:
+                    # De donde sale: STD el modelo, PP el pseudopiloto, GP la
+                    # senda de planeo. El defecto se saca de std_rate para los
+                    # vuelos que vengan de una version sin rate_why.
+                    why = getattr(vt, 'rate_why', None) \
+                        or ('STD' if getattr(vt, 'std_rate', True) else 'PP')
+                    self.vrate.t = 'R%+d %s' % (int(round(r)), why)
+            elif i == 'decel':
+                # Limite de aceleracion/deceleracion en kt/s, con su origen.
+                # Solo mientras la IAS va camino de su objetivo: con la
+                # velocidad ya estabilizada el limite no esta haciendo nada y
+                # solo alarga la linea.
+                d = getattr(vt, 'decel', None)
+                if d is None or not self.ias_evolucionando():
+                    self.decel.t = ''
+                else:
+                    self.decel.t = 'A%.1f %s' % (
+                        d, 'STD' if getattr(vt, 'std_decel', True) else 'PP')
             elif i == 'wake':
                 self.wake.t = vt.wake
 
@@ -5875,7 +6163,7 @@ class VisTrack(object):  # ensure a new style class
                     self.update_item_color(self.hdg, 'white')
                 else:
                     self.update_item_color(self.hdg, vt.color.get_basecolor())
-                self.hdg.t='%03d'%(int(vt.hdg))
+                self.hdg.t='H%03d'%(int(vt.hdg))
                 if vt.draw_fhdg:
                     if (vt.hdg-vt.fhdg)>2.:
                         self.fhdg.t='%03d'%(int(vt.fhdg))
@@ -5924,7 +6212,7 @@ class VisTrack(object):  # ensure a new style class
                     elif (vt.hdg-vt.fhdg)>2.:
                         self.fhdg.t = '%03d' % (int(vt.fhdg))
                     elif (vt.hdg-vt.fhdg)<-2.:
-                        if self.fhdg.t == '360' and self.hdg.t == '000': # HDG is never 360,
+                        if self.fhdg.t == '360' and self.hdg.t == 'H000': # HDG is never 360,
                             vt.draw_fhdg = False                         # changes to 000
                             self.fhdg.t = '   '
                             self.dir.t = '  '
@@ -6128,6 +6416,14 @@ class VisTrack(object):  # ensure a new style class
                     vt._c.itemconfig(item.i, text=new_text, fill=new_fill)
                     item._prev_text = new_text
                     item._prev_fill = new_fill
+                    # Si el texto cambia de ANCHO, las posiciones que calculo
+                    # reformat() para los items que van detras en la misma
+                    # linea dejan de valer y las letras se montan unas sobre
+                    # otras. Pasaba al aparecer o desaparecer un elemento, y
+                    # solo se arreglaba deseleccionando y volviendo a
+                    # seleccionar la pista, que fuerza un reformat.
+                    if self.measure(new_text) != item.w:
+                        self._needs_reformat = True
                 
         def cs_moved(self,  e):
             self.vt.reposition_label(e.x, e.y)
@@ -6137,25 +6433,25 @@ class VisTrack(object):  # ensure a new style class
         def cs_released(self, e):
                 ra_tag_unbind(self.c, self.cs.i, "<Motion>")
                 ra_tag_unbind(self.c, self.cs.i, "<ButtonRelease-2>")
-                ra_tag_bind(self.c, self.cs.i, "<Button-2>", self.cs_b2)
+                self._restore_b2(self.cs, self.cs_b2)
                 self.vt._message_handler(self.vt, 'cs', '<ButtonRelease-2>', None, e)
 
         def trans_released(self, e):
                 ra_tag_unbind(self.c, self.trans.i, "<Motion>")
                 ra_tag_unbind(self.c, self.trans.i, "<ButtonRelease-2>")
-                ra_tag_bind(self.c, self.trans.i, "<Button-2>", self.trans_b2)
+                self._restore_b2(self.trans, self.trans_b2)
                 self.vt._message_handler(self.vt, 'trans', '<ButtonRelease-2>', None, e)
 
         def stand_sid_released(self, e):
                 ra_tag_unbind(self.c, self.stand_sid.i, "<Motion>")
                 ra_tag_unbind(self.c, self.stand_sid.i, "<ButtonRelease-2>")
-                ra_tag_bind(self.c, self.stand_sid.i, "<Button-2>", self.stand_sid_b2)
+                self._restore_b2(self.stand_sid, self.stand_sid_b2)
                 self.vt._message_handler(self.vt, 'stand_sid', '<ButtonRelease-2>', None, e)
 
         def ltype_released(self, e):
                 ra_tag_unbind(self.c, self.ltype.i, "<Motion>")
                 ra_tag_unbind(self.c, self.ltype.i, "<ButtonRelease-2>")
-                ra_tag_bind(self.c, self.ltype.i, "<Button-2>", self.ltype_b2)
+                self._restore_b2(self.ltype, self.ltype_b2)
                 self.vt._message_handler(self.vt, 'ltype', '<ButtonRelease-2>', None, e)
 
         def cs_b2(self, e):
@@ -6661,6 +6957,68 @@ class VisTrack(object):  # ensure a new style class
             self.c.bind_all("<KP_Enter>", aceptar)
             self.c.bind_all("<Escape>", close_win)
             self.vt._message_handler(self.vt, 'alt', '<Button-1>', None, e)
+
+        def change_decel(self, e):
+            """Cambiar el limite de aceleracion/deceleracion (kt/s).
+
+            Calcado de change_rate: el pseudopiloto lo ordena igual que el
+            rate de ascenso/descenso, y 'Estandar' lo devuelve al del modelo.
+            """
+            self.vt._message_handler(self.vt, 'decel', 'precall', 0, e)
+            win = tix.Frame(self.c, width=10)
+            lbl_cls = tix.Label(win, text=self.cs.t, bg='blue', fg='white', width=CHANGE_WIDTH-1)
+            lbl_dec = tix.Label(win, text="kt/s:")
+            ent_dec = tix.Entry(win, width=4)
+            dec_ini = self.vt.decel if self.vt.decel is not None else 1.5
+            ent_dec.insert(0, '%.1f' % dec_ini)
+            ent_dec.select_range(0, tix.END)
+            but_Acp = tix.Button(win, text="Aceptar")
+            but_Can = tix.Button(win, text="Cancelar")
+            but_Cer = tix.Button(win, text="x")
+            but_Std = tix.Button(win, text="Estandar")
+            lbl_cls.grid(row=0, columnspan=2, sticky=tix.W+tix.E)
+            but_Cer.grid(row=0, column=3)
+            lbl_dec.grid(row=1, column=0)
+            ent_dec.grid(row=1, column=1)
+            but_Acp.grid(row=2, column=0, columnspan=2, sticky=tix.W+tix.E)
+            but_Can.grid(row=3, column=0, columnspan=2, sticky=tix.W+tix.E)
+            but_Std.grid(row=4, column=0, columnspan=2, sticky=tix.W+tix.E)
+            window_ident = self.c.create_window(e.x, e.y, window=win)
+            ent_dec.focus_set()
+
+            def close_win(e=None, ident=window_ident, w=self.c):
+                w.unbind_all("<Return>")
+                w.unbind_all("<KP_Enter>")
+                w.unbind_all("<Escape>")
+                self.c.delete(ident)
+
+            def set_decel(e=None):
+                decel = ent_dec.get()
+                force = (ent_dec['bg'] == 'red')
+                d = self.vt._message_handler(self.vt, 'decel', 'update', (decel, force), e)
+
+                def result((r, tope)):
+                    if r:
+                        self.vt.decel = float(decel)
+                        close_win()
+                    else:
+                        ent_dec.delete(0, tix.END)
+                        ent_dec.insert(0, '%.1f' % tope)
+                        ent_dec['bg'] = 'red'
+                        ent_dec.select_range(0, tix.END)
+                        ent_dec.focus_set()
+                d.addCallback(result)
+
+            def set_std():
+                self.vt._message_handler(self.vt, 'decel', 'update', ('std', None), e)
+                close_win()
+            but_Acp['command'] = set_decel
+            but_Can['command'] = close_win
+            but_Cer['command'] = close_win
+            but_Std['command'] = set_std
+            self.c.bind_all("<Return>", set_decel)
+            self.c.bind_all("<KP_Enter>", set_decel)
+            self.c.bind_all("<Escape>", close_win)
 
         def change_rate(self, e):
             # Trick to avoid geotabs showing after clicking label elements
@@ -7466,20 +7824,37 @@ class RaMap(object):
         self.arcs               = {}  # Arc items attributes
         self.circles            = {}
         self.symbols            = {}  # Symbol items attributes
+        self.symbol_items       = {}  # item principal -> ids de todas sus partes
         self._intensity         = intensity
         self.hidden             = False
+        # Etiquetas de color: agrupan los items por color base para poder
+        # repintar el mapa entero con una itemconfigure por color en vez de
+        # una por item. Se ponen al crear cada item, asi que no cuestan
+        # ninguna llamada extra a Tcl. Ver _color_tag() y recolor().
+        self._color_tags        = {}  # etiqueta -> (color base, 'fill'|'outline')
+        self._color_tag_keys    = {}  # (color base, opcion) -> etiqueta
+
+    def _color_tag(self, basecolor, option='fill'):
+        """Etiqueta persistente de los items con ese color base."""
+        key = (basecolor, option)
+        tag = self._color_tag_keys.get(key)
+        if tag is None:
+            tag = '%s_c%d' % (self.id, len(self._color_tag_keys))
+            self._color_tag_keys[key] = tag
+            self._color_tags[tag] = key
+        return tag
     
     def add_text(self, text, pos, color='gray',anchor='sw'):
         c = SmartColor(color, self.intensity).get()
         i = self.canvas.create_text(self.do_scale(pos), text=text, fill=c,
-                          tag=(self.id, self.id+'text','map'),anchor=anchor,font='-*-Helvetica-Bold-*--*-9-*-')
+                          tag=(self.id, self.id+'text','map', self._color_tag(color)),anchor=anchor,font='-*-Helvetica-Bold-*--*-9-*-')
         self.texts[i] = (text, pos, color)
 
     def add_polyline(self, *coords, **kw):
         try: color = kw['color']
         except: color = 'gray'
         c = SmartColor(color, self.intensity).get()
-        kw = {"fill": c, 'tag': (self.id, 'map')}
+        kw = {"fill": c, 'tag': (self.id, 'map', self._color_tag(color))}
         new_coords = [self.do_scale(p) for p in coords]
         i = self.canvas.create_line(*new_coords, **kw)
         self.polylines[i] = (color, coords)
@@ -7488,7 +7863,7 @@ class RaMap(object):
         try: color = kw['color']
         except: color = 'gray'
         c = SmartColor(color, self.intensity).get()
-        kw = {"fill": c, 'tag': (self.id, 'map')}
+        kw = {"fill": c, 'tag': (self.id, 'map', self._color_tag(color))}
         new_coords = [self.do_scale(p) for p in coords]
         i = self.canvas.create_polygon(*new_coords, **kw)
         self.polygons[i] = (color, coords)    
@@ -7497,15 +7872,17 @@ class RaMap(object):
         c = SmartColor(color, self.intensity).get()
         tl, br = self.do_scale(top_left), self.do_scale(bottom_right)
         i = self.canvas.create_arc(tl, br, start=start, extent=extent,
-                     outline=c, style='arc', tag=(self.id, self.id+'arc','map'))
+                     outline=c, style='arc', tag=(self.id, self.id+'arc','map', self._color_tag(color, 'outline')))
         self.arcs[i] = (top_left, bottom_right, start, extent, color)
 
     ##############Para diujar los circulos y rellenarlos
     def add_circle(self, top_left, bottom_right, start, extent, color='gray'):
         c = SmartColor(color, self.intensity).get()
         tl, br = self.do_scale(top_left), self.do_scale(bottom_right)
+        # El relleno se creaba con 'color' y no con 'c', asi que el circulo
+        # nacia a brillo pleno y no se ajustaba hasta el primer repintado.
         i = self.canvas.create_arc(tl, br, start=start, extent=extent,
-                     fill = color,  tag=(self.id, self.id+'circle','map')) ##############para rellenar los circulos, le estoy quitando "style='arc'"antes de tag
+                     fill = c,  tag=(self.id, self.id+'circle','map', self._color_tag(color))) ##############para rellenar los circulos, le estoy quitando "style='arc'"antes de tag
         self.circles[i] = (top_left, bottom_right, start, extent, color)
 
     def add_symbol(self, type, pos, color='gray'):
@@ -7513,42 +7890,54 @@ class RaMap(object):
         (cx,cy) = self.do_scale(pos)
         tags = [self.id, self.id+'symbol', 'map', 'symbol']
         canvas = self.canvas
+        extra_parts = []  # ids de las partes sueltas del simbolo (ver mas abajo)
         if type == VOR:
             radio = 5.0
             i = canvas.create_oval(cx-radio,cy-radio,cx+radio,cy+radio,outline=c,activeoutline='orange',
                           fill='',width=2)
             tags.append(self.id+'symbol'+str(i))
-            tags_outline = tags + [self.id+'symbol'+str(i)+'outline', self.id+'symboloutline']
+            tags_outline = tags + [self.id+'symbol'+str(i)+'outline', self.id+'symboloutline',
+                                   self._color_tag(color, 'outline')]
             canvas.itemconfigure(i, tag=tuple(tags_outline))
             radio = 5.0/1.3
-            tags = tuple(tags + [self.id+'symbol'+str(i)+'fill'])
-            canvas.create_line(cx+radio,cy-radio,cx-radio,cy+radio,fill=c,tag=tags)
-            canvas.create_line(cx-radio,cy-radio,cx+radio,cy+radio,fill=c,tag=tags)
+            tags = tuple(tags + [self.id+'symbol'+str(i)+'fill', self._color_tag(color)])
+            extra_parts = [canvas.create_line(cx+radio,cy-radio,cx-radio,cy+radio,fill=c,tag=tags),
+                           canvas.create_line(cx-radio,cy-radio,cx+radio,cy+radio,fill=c,tag=tags)]
         elif type == NDB:
             radio = 4.5
             i = canvas.create_oval(cx-radio,cy-radio,cx+radio,cy+radio,outline=c,activeoutline='orange',fill='',width=1)
-            tags += [self.id+'symbol'+str(i), self.id+'symbol'+str(i)+'outline', self.id+'symboloutline']
+            tags += [self.id+'symbol'+str(i), self.id+'symbol'+str(i)+'outline', self.id+'symboloutline',
+                     self._color_tag(color, 'outline')]
             tags = tuple(tags)
             canvas.itemconfigure(i, tag=tags)
         elif type == FIX:
             coord_pol = (cx,cy-3.,cx+3.,cy+2.,cx-3.,cy+2.,cx,cy-3.)
             i = canvas.create_polygon(coord_pol,outline=c,activeoutline='orange',fill='',width=1)
-            tags += [self.id+'symbol'+str(i), self.id+'symbol'+str(i)+'outline', self.id+'symboloutline']
+            tags += [self.id+'symbol'+str(i), self.id+'symbol'+str(i)+'outline', self.id+'symboloutline',
+                     self._color_tag(color, 'outline')]
             tags = tuple(tags)
             canvas.itemconfigure(i, tag=tags)
         elif type == SMALL_CIRCLE:
             radio = 2
             i = canvas.create_oval(cx-radio,cy-radio,cx+radio,cy+radio,outline=c,fill=c,width=1)
-            tags += [self.id+'symbol'+str(i), self.id+'symbol'+str(i)+'outline', self.id+'symboloutline', self.id+'symbol'+str(i)+'fill']
+            tags += [self.id+'symbol'+str(i), self.id+'symbol'+str(i)+'outline', self.id+'symboloutline', self.id+'symbol'+str(i)+'fill',
+                     self._color_tag(color, 'outline'), self._color_tag(color)]
             tags = tuple(tags)
             canvas.itemconfigure(i, tag=tags)
         elif type == BIG_CIRCLE:
             radio = 3
             i = canvas.create_oval(cx-radio,cy-radio,cx+radio,cy+radio,outline=c,fill=c,width=1)
-            tags += [self.id+'symbol'+str(i), self.id+'symbol'+str(i)+'outline', self.id+'symboloutline', self.id+'symbol'+str(i)+'fill']
+            tags += [self.id+'symbol'+str(i), self.id+'symbol'+str(i)+'outline', self.id+'symboloutline', self.id+'symbol'+str(i)+'fill',
+                     self._color_tag(color, 'outline'), self._color_tag(color)]
             tags = tuple(tags)
             canvas.itemconfigure(i, tag=tags)
         self.symbols[i]=(type, pos, color, (cx,cy))
+        # Ids de todas las partes del simbolo: un VOR son tres items (el
+        # circulo y las dos aspas) y el resto uno solo. Se guardan para poder
+        # moverlo por id en reposition(). Mover por la etiqueta
+        # self.id+'symbol'+str(i) obliga a Tk a recorrer todos los items del
+        # canvas, uno por simbolo, y eso hacia el zoom cuadratico.
+        self.symbol_items[i] = [i] + extra_parts
         
     def reposition(self):
         """Reset coordinates according to the parent's coordinate system"""
@@ -7558,7 +7947,9 @@ class RaMap(object):
         for item, (type, pos, color, screen_pos) in self.symbols.items():
             new_screen_pos = self.do_scale(pos)
             (dx, dy) = r(new_screen_pos, screen_pos)
-            self.canvas.move(self.id+'symbol'+str(item), dx, dy)
+            if dx or dy:
+                for part in self.symbol_items.get(item, (item,)):
+                    self.canvas.move(part, dx, dy)
             self.symbols[item] = (type, pos, color, new_screen_pos)
         for item, (text, pos, color) in self.texts.items():
             new_coords = [c for c in self.do_scale(pos)]
@@ -7571,62 +7962,47 @@ class RaMap(object):
             new_coords = [c for p in (top_left, bottom_right) for c in self.do_scale(p)]
             self.canvas.coords(item, *new_coords)
             
+    def _paint(self, color_for):
+        """Pinta el mapa recorriendo los grupos de color, no los items.
+
+        color_for recibe el color base del grupo y devuelve el color a poner;
+        devolviendo '' se oculta. Cada grupo es una sola llamada a Tcl, en
+        lugar de una por item.
+        """
+        for (tag, (basecolor, option)) in self._color_tags.items():
+            color = color_for(basecolor)
+            if option == 'fill':
+                self.canvas.itemconfigure(tag, fill=color)
+            else:
+                self.canvas.itemconfigure(tag, outline=color)
+
     def hide(self):
         if self.hidden: return()
-        for item in self.polylines.keys()+self.polygons.keys()+self.texts.keys():
-            self.canvas.itemconfigure(item, fill='')
-        self.canvas.itemconfigure(self.id+'symbol', fill='')
-        self.canvas.itemconfigure(self.id+'symboloutline', outline='')
-        self.canvas.itemconfigure(self.id+'arc', outline = '')
-        self.canvas.itemconfigure(self.id+'circle', fill = '') ###################para dejar de ver los circulos de las Barras de Parada
+        # Antes se recorrian polilineas, poligonos y textos uno a uno. Los
+        # grupos de color ya estan hechos (ver _color_tag), asi que ocultar es
+        # el mismo recorrido que repintar, pero con el color vacio.
+        self._paint(lambda basecolor: '')
         self.hidden = True
             
+    def recolor(self):
+        """Repinta los items con la intensidad actual, sin tocar coordenadas.
+
+        Separado de show() porque cambiar el brillo no mueve nada, y show()
+        llamaba a reposition(). Alli cada simbolo se mueve por ETIQUETA
+        (canvas.move(self.id+'symbol'+str(item), ...)), y en Tk resolver una
+        etiqueta obliga a recorrer TODOS los items del canvas: con 50.000
+        items en pantalla son ~2 s por cada paso del slider. Por eso los
+        sliders General y Mapas no seguian al raton.
+
+        Ademas se repinta por etiqueta de color (una itemconfigure por color
+        base) en vez de poner y quitar una etiqueta temporal item a item.
+        """
+        self._paint(lambda basecolor: SmartColor(basecolor, self.intensity).get())
+
     def show(self, force=False):
         if not self.hidden and not force: return
-        # For performance reasons we want to group the itemconfig
-        # so first we set temporary tags, and then do the itemconfig for each group
-        # of items with the same color
-        tags = {}  
         self.reposition()
-        for item, (color, coords) in self.polylines.items()+self.polygons.items():
-            color = SmartColor(color, self.intensity).get()
-            tag = 'refill'+color
-            self.canvas.addtag_withtag(tag, item)
-            tags[tag] = color
-        for item, (type, pos, color, screen_pos) in self.symbols.items():
-            color = SmartColor(color, self.intensity).get()
-            tag = 'refill'+color
-            self.canvas.addtag_withtag(tag, self.id+'symbol'+str(item)+'fill')
-            tags[tag] = color
-            tag = 'reoutline'+color
-            self.canvas.addtag_withtag(tag, self.id+'symbol'+str(item)+'outline')
-            tags[tag] = color
-        for item, (text, pos, color) in self.texts.items():
-            color = SmartColor(color, self.intensity).get()
-            tag = 'refill'+color
-            self.canvas.addtag_withtag(tag, item)
-            tags[tag] = color
-        for item, (top_left, bottom_right, start, extent, color) in self.arcs.items():
-            color = SmartColor(color, self.intensity).get()
-            tag = 'reoutline'+color
-            self.canvas.addtag_withtag(tag, item)
-            tags[tag] = color
-
-############################################################################Para ver los circulos de las Barras de Parada
-        for item, (top_left, bottom_right, start, extent, color) in self.circles.items():
-            color = SmartColor(color, self.intensity).get()
-            tag = 'refill'+color
-            self.canvas.addtag_withtag(tag, item)
-            tags[tag] = color
-
-        for (tag, color) in tags.items():
-            if tag.startswith('refill'):
-                self.canvas.itemconfigure(tag, fill=color)
-            elif tag.startswith('reoutline'):
-                self.canvas.itemconfigure(tag, outline=color)
-            else:
-                logging.error("Impossible scenario in RaMap.show()")
-            self.canvas.dtag(tag, tag)
+        self.recolor()
         self.hidden = False
             
     def toggle(self):
@@ -7638,9 +8014,11 @@ class RaMap(object):
     def get_intensity(self): return self._intensity
 
     def set_intensity(self, value):
+        if value == self._intensity:
+            return
         self._intensity = value
         if not self.hidden:
-            self.show(force=True)
+            self.recolor()  # solo color: mover el mapa aqui no pintaba nada nuevo
     intensity = property(get_intensity, set_intensity)
         
     def destroy(self):

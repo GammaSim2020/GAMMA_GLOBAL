@@ -21,3 +21,6 @@ GAMMA_interface/Cesium_file.txt
 
 # Ejercicios locales
 LEMD/
+
+# Fichas de la ATC PFDB pegadas en crudo (material de trabajo de pfdb_import.py)
+ATC_PFDB_copiados.txt
