@@ -1,0 +1,28 @@
+# Correcciones a los datos de la ATC Performance Database.
+# Lo lee pfdb_download.py y las aplica despues de bajar la ficha y antes de
+# escribir el Excel.
+#
+# POR QUE ESTE FICHERO Y NO EDITAR EL EXCEL
+# Porque el Excel se regenera. Lo que se arregle a mano alli lo pisa la
+# siguiente descarga; lo que este aqui sobrevive, se versiona, y lleva escrito
+# el motivo para que dentro de un ano se sepa por que ese numero no es el que
+# publica EUROCONTROL.
+#
+# FORMATO
+#   tipo  campo  valor  motivo
+# El campo es el identificador interno de la ficha (los de CAMPOS en
+# pfdb_download.py: MCS, VTH, IASVCL, IASVDESC, BelowROD, Ceiling...).
+# Un valor de '-' borra el dato: ese tramo pasa a volarse con BADA, que es
+# mejor que inventarse un numero y que parezca medido.
+#
+# Estas correcciones se han comunicado al EUROCONTROL Training Institute
+# (el enlace esta al pie de cada ficha). Cuando las arreglen en origen,
+# se quitan de aqui.
+#
+# tipo  campo       valor  motivo
+A109    Ceiling     196    la base escribe 19600 ft en un campo rotulado FL; el techo del AW109 son 19600 pies
+C25A    MCS         130    el MCS y el ROD de aproximacion estan cambiados en la base (MCS=1500, ROD=130)
+C25A    BelowROD    1500   idem; 1500 ft/min es lo normal en aproximacion
+C680    IASVCL      -      la base publica 400 kt IAS, por encima de su Vmo (305); sin dato este tramo lo vuela BADA
+C680    IASVDESC    -      idem en descenso
+C680    BelowROD    -      3500 ft/min copiado del descenso; en aproximacion el C56X trae 1000

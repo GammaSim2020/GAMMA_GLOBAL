@@ -1,0 +1,140 @@
+# Tipos de aeronave que se consultan en la ATC Performance Database.
+# Lo lee pfdb_download.py. Una linea por tipo; con # se comenta.
+#
+# De donde sale la lista (generada el 15-12-2026):
+#   red    presente en los ejercicios de 03 ESCENARIOS. Se barrieron 1838
+#          ficheros de las cinco regiones (columna TipoAeronave de cada hoja):
+#          152585 vuelos, 285 tipos distintos. Se toman los que cubren el 99%
+#          del trafico, que son 106.
+#   lista  tipos habituales en Espana aportados a mano, 68.
+#
+# NO se incluyen los vehiculos de tierra que comparten columna con los
+# aviones en los ejercicios de torre (HEL,VAMB,VBAL,VBLA,VFOL,VHAL,VSEI):
+# la base de datos de EUROCONTROL no los tiene y devolveria vacio.
+#
+# La columna de vuelos es informativa: sirve para decidir a que tipo
+# merece la pena dedicarle una ficha propia y cual puede ir por equivalencia.
+#
+# TIPO     vuelos  origen
+A109          232  red,lista
+A119            -  lista
+A139           28  lista
+A20N         2128  red,lista
+A21N          413  red,lista
+A306          536  red
+A318          149  red
+A319        11663  red,lista
+A320        32619  red,lista
+A321        10273  red,lista
+A330           93  red
+A332         5146  red,lista
+A333         2531  red,lista
+A342           68  red
+A343          310  red
+A346         1979  red
+A350          112  red
+A359         1103  red,lista
+A388          514  red,lista
+AS32          423  red
+AS50            7  lista
+AS55            2  lista
+AS65            2  lista
+AT42           12  lista
+AT43          711  red
+AT72         1053  red,lista
+AT75         1589  red
+AT76         3212  red,lista
+AT82           79  red
+B06             -  lista
+B38M          311  red,lista
+B412          324  red,lista
+B429            -  lista
+B717          150  red
+B733          355  red,lista
+B734         1309  red,lista
+B735          191  red
+B737          731  red,lista
+B738        28123  red,lista
+B739          150  red
+B752         1360  red,lista
+B763         1526  red
+B764          451  red
+B772          571  red,lista
+B77L          213  red
+B77W          525  red,lista
+B787          665  red
+B788         2432  red,lista
+B789         1722  red,lista
+BCS3          796  red,lista
+BE20           39  lista
+BE40          117  red
+BE9L          147  red
+C152           41  lista
+C172         1314  red,lista
+C212           69  red
+C25A          154  red,lista
+C25B           13  lista
+C25C          104  red
+C25M           54  red
+C421            1  lista
+C510          121  red
+C525          227  red,lista
+C550         1216  red
+C560          111  red,lista
+C56X          347  red,lista
+C650          116  red
+C680           71  red,lista
+C68A          143  red
+CL2T           61  red
+CL30           72  red
+CL35           88  red
+CN35          147  red
+CRJ2         1499  red,lista
+CRJ9         2738  red
+CRJX         7820  red,lista
+CRUZ          217  red
+DA40           45  lista
+DA42           61  red,lista
+DH8D           24  lista
+DR40            1  lista
+E120          748  red
+E135           49  red,lista
+E145            1  lista
+E190          534  red,lista
+E195         4662  red
+E295           72  red,lista
+E35L           83  red
+E55P          206  red
+E75S          273  red
+EC20          443  red,lista
+EC30            -  lista
+EC35         1206  red,lista
+EC45           22  lista
+F18           127  red
+F2TH          186  red,lista
+F900           79  red
+G280           96  red
+GALX          227  red
+GL5T            3  lista
+GL6T            -  lista
+GLEX          456  red,lista
+GLF4           93  red
+GLF5          230  red,lista
+GLF6           95  red,lista
+H135           62  red
+H47            51  red
+LJ40           68  red
+LJ75          138  red
+NH90          264  red
+P180           70  red
+P28A          243  red
+PA28          112  red,lista
+PA34          715  red
+PC24           51  red,lista
+PC6T           72  red
+PS28           70  red
+R44             2  lista
+SR22            3  lista
+SW4            51  red,lista
+TB20            -  lista
+TOBA          172  red

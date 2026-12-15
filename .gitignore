@@ -24,3 +24,9 @@ LEMD/
 
 # Fichas de la ATC PFDB pegadas en crudo (material de trabajo de pfdb_import.py)
 ATC_PFDB_copiados.txt
+
+# Paginas de la ATC PFDB ya descargadas (pfdb_download.py las vuelve a pedir si faltan)
+cache_pfdb/
+
+# Excel generado por pfdb_download.py: se regenera, no se versiona
+pfdb_*.xlsx

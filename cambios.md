@@ -2,6 +2,49 @@
 
 ---
 
+## [2026-12-15] Descarga de la ATC Performance Database a un Excel — pfdb_download.py
+
+**Archivos:** nuevos `pfdb_download.py`, `pfdb_tipos.txt`, `pfdb_correcciones.txt`; `.gitignore`
+
+`pfdb_import.py` convierte UNA ficha pegada a mano. Para llenar `atc_pfdb.txt` de
+verdad hacian falta decenas, y copiarlas una a una no se acaba nunca: el fichero lleva
+tres fichas de los 167 tipos con datos de `Modelos_avo.txt`.
+
+La pagina de EUROCONTROL se puede leer sin iniciar sesion y los valores vienen en el HTML
+servido (el dibujo SVG se rellena con JavaScript, pero la tabla no), asi que basta
+`urllib2`. Python 2.7 del equipo llega de sobra: no hace falta navegador ni otro interprete.
+
+1. **`pfdb_download.py` baja los tipos de `pfdb_tipos.txt`** y escribe un Excel con los 26
+   campos de la ficha, uno por columna. Una peticion por segundo, y las paginas quedan en
+   `cache_pfdb/`: al repetir no se pide nada.
+2. **La lista son 122 tipos**, no los ~700 de la base. Salen de barrer los 1838 ejercicios
+   de `03 ESCENARIOS` (columna `TipoAeronave`): 152585 vuelos y 285 tipos distintos, de los
+   que 106 cubren el 99% del trafico, mas los habituales en Espana aportados a mano. Se
+   quitan los vehiculos de tierra (VSEI, VFOL, VAMB...), que comparten columna con los
+   aviones en los ejercicios de torre y no estan en la base.
+3. **Columna REVISAR**, porque la base publica valores imposibles: un MCS de 1500 kt
+   (C25A), una subida a 400 kt IAS (C680), un techo de 19600 rotulado FL (A109). Las reglas
+   van **por categoria**, sacada del designador OACI de la propia ficha: con las de un avion
+   de linea saltaban trece fichas y solo tres eran errores. Un F-18 sube de verdad a 30000
+   ft/min, una avioneta trae 0 en la subida a FL150 porque no llega, y un helicoptero tiene
+   Vat de 15 kt porque se para en el aire y no tiene configuracion limpia. GAMMA ya los
+   trata aparte, por `HELI_WVC` en `Aircraft.py`.
+4. **`pfdb_correcciones.txt`** arregla lo que esta mal en origen, con el motivo al lado. No
+   se edita el Excel porque el Excel se regenera y la siguiente descarga lo pisa. Un valor
+   de `-` borra el dato y ese tramo pasa a volarse con BADA, que es mejor que inventarse un
+   numero y que parezca medido. El techo en pies se arregla solo: por encima de FL600 son
+   pies sin duda, porque el techo mayor de toda la base es el del F-18, FL500.
+
+**El Excel no es un paso de adorno.** De ahi sale `atc_pfdb.txt` despues de que una persona
+mire la columna REVISAR y decida. Si el 1500 del C25A entra solo en el simulador, un alumno
+ve un Citation acelerando a 1500 kt.
+
+Al pie de cada ficha, EUROCONTROL avisa de que los datos son indicativos y no para uso
+operativo, y de que hay que pedirles permiso de copia. Un simulador de entrenamiento no es
+uso operativo; lo segundo conviene tenerlo hablado con ellos.
+
+---
+
 ## [2026-12-14] Fusion de la copia de produccion con el repositorio — varios
 
 **Archivos:** `lib/UCS.py` y `lib/FIR.py` (sustituidos por la version del repositorio, reaplicando
