@@ -496,8 +496,15 @@ class GTA:
             # existe, las reglas por defecto de FIR._DEFAULT_SECTOR_SEQ_RULES (LEBL ELR/ENR,
             # salidas LEST/LECO/LEVX con APP al final, Canarias), antes fijas aqui.
             if a.sector_sequence:
-                a.sector_sequence = FIR.apply_sector_seq_rules(fir.sector_seq_rules, a, self.sector,
-                                                                fir.aerodromes.keys())
+                # Aerodromo con un solo GND y una sola torre: la secuencia es
+                # fija por tipo de operacion y no hace falta deducir nada.
+                seq_dos = FIR.secuencia_osf_dos_roles(fir, a, self.sector)
+                if seq_dos is not None:
+                    a.sector_sequence = seq_dos
+                else:
+                    a.sector_sequence = FIR.apply_sector_seq_rules(fir.sector_seq_rules, a, self.sector,
+                                                                    fir.aerodromes.keys(),
+                                                                    fir.local_ads.get(self.sector, []))
 
             if len(a.sector_sequence) > 1:
                 # a.atc_sector = a.sector_sequence[0]  # ATC sector controlling this flight
@@ -1312,6 +1319,17 @@ class GTA:
         """Recalcula sector_sequence si el vuelo es una salida local con sector_sequence."""
         if not f.sector_sequence:
             return
+        # Aerodromo de dos puestos: secuencia fija, sin geometria. Se vuelve a
+        # aplicar aqui porque tras despegar la ruta cambia (SID nueva) y este
+        # metodo es el que reajusta la secuencia.
+        seq_dos = FIR.secuencia_osf_dos_roles(self.fir, f, self.sector)
+        if seq_dos is not None:
+            if seq_dos != f.sector_sequence:
+                f.sector_sequence = seq_dos
+                logging.debug("sector_sequence fijado para %s (escenario de dos puestos): %s",
+                              f.callsign, seq_dos)
+                self.send_strip(f, self.controllers)
+            return
         # Comprobar si f.adep pertenece a algun sector local
         is_local = any(
             f.adep in self.fir.local_ads.get(s, [])
@@ -1525,6 +1543,24 @@ class GTA:
                         self.send_strip(f, self.controllers)
                     except:
                         logging.warning("Error enviando strip tras assume PP", exc_info=True)
+
+                # Arribada: con 'PP_libera_arribada_al_asumir' = SI en la hoja
+                # OSF, al asumirla el pseudopiloto queda liberada, y el puesto
+                # local la ve como ENTRANTE LIBERADA en vez de entrante no
+                # liberada (OSF.set_status: to_be_assumed + released). Es lo
+                # mismo que 'pp_asumir_arranca' hace con las salidas.
+                elif self.fir.param('PP_libera_arribada_al_asumir', False) \
+                        and f.ades in self.fir.aerodromes \
+                        and not f.release_atc_pos:
+                    if len(f.sector_sequence) > 0:
+                        f.next_atc_sector = f.sector_sequence[0]
+                    f.release_atc_pos = True
+                    f.ATC_status = Aircraft.ATC_OK
+                    try:
+                        self.send_strip(f, self.controllers)
+                    except:
+                        logging.warning("Error enviando strip tras assume PP (arribada)",
+                                        exc_info=True)
 
                 # Asignacion de posicion de pseudopiloto
                 #f.pp_pos = p.client.number

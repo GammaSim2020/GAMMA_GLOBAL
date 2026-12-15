@@ -1581,16 +1581,22 @@ class Aircraft:
                 or len(self.route) == 0 and self.wake_hint in HELI_WVC and fir.AdHasIfrRwys(
             self.ades) and self.lvl > 0.06 + fir.aerodromes[self.ades].val_elev:  # Descent
             if self.std_rate:
-                self.rocd = -min(self.tas / 0.2 / 100. * 60., self.perf.max_rod * f_vert(self))
-                rocd_pfdb = pfdb_rocd(self)
-                if rocd_pfdb is not None:
-                    # Sin f_vert ni tope geometrico, igual que la rama de BADA:
-                    # bajando no se pierde regimen por la altitud, y el ROD
-                    # publicado es el de un descenso en ralenti, mas inclinado
-                    # que los 3 grados del tope.
-                    self.rocd = -rocd_pfdb
-                elif self.perf.bada:
-                    self.rocd = -self.perf.get_descent_perf(self.lvl)[1] * 60. / 100
+                # Descenso por defecto. 'tas / 0.2 / 100. * 60.' son 3 FL/hora
+                # por cada nudo de TAS, que SIN VIENTO equivalen a 300 ft por
+                # cada NM recorrida (900 ft cada 3 NM), algo menos de 3 grados.
+                # Con viento el gradiente sobre el suelo cambia, porque la
+                # cuenta va con la TAS y no con la velocidad respecto al suelo.
+                #
+                # El regimen NO sale de ninguna base de rendimiento: ni de la
+                # ATC PFDB ni de BADA.
+                #
+                # La excepcion es el tramo final: cuando el siguiente punto es
+                # el _LLZ y el avion esta en la senda, el regimen lo pone
+                # set_rate_descend() con el valor necesario para llegar al
+                # umbral en su altitud, y como esa llamada apaga 'std_rate',
+                # este bloque ni se ejecuta.
+                self.rocd = -min(self.tas / 0.2 / 100. * 60.,
+                                 self.perf.max_rod * f_vert(self))
         else:
             self.rocd = 0.
 

@@ -2,6 +2,234 @@
 
 ---
 
+## [2026-12-15] El descenso deja de salir de la base de rendimiento — Aircraft.py
+
+**Archivo:** `lib/Aircraft.py`
+
+El regimen de descenso en ruta ya **no sale de ninguna base de rendimiento**:
+ni de la ATC PFDB ni de BADA. Vuelve a ser siempre la formula de siempre:
+
+```python
+self.rocd = -min(self.tas / 0.2 / 100. * 60.,
+                 self.perf.max_rod * f_vert(self))
+```
+
+`tas / 0.2 / 100. * 60.` son **3 FL/hora por cada nudo de TAS**, que **sin
+viento** equivalen a **300 ft por cada NM recorrida** (900 ft cada 3 NM), algo
+menos de 3 grados. Con viento el gradiente sobre el suelo cambia, porque la
+cuenta va con la TAS y no con la velocidad respecto al suelo. Eso queda escrito
+en los comentarios, que es lo que faltaba.
+
+**Lo que se ha quitado** son las dos ramas que la pisaban:
+
+```python
+rocd_pfdb = pfdb_rocd(self)
+if rocd_pfdb is not None:
+    self.rocd = -rocd_pfdb
+elif self.perf.bada:
+    self.rocd = -self.perf.get_descent_perf(self.lvl)[1] * 60. / 100
+```
+
+La de la PFDB se habia anadido el mismo dia (ver la entrada del puente con la
+ATC Performance Database); la de BADA llevaba ahi desde siempre. Como 195 de
+los 264 tipos de `Modelos_avo.txt` traen BADA, con quitar solo la PFDB la
+formula habria seguido sin usarse en el 85% de los aviones.
+
+| TAS (kt) | ROD (ft/min) |
+|---|---|
+| 120 | 600 |
+| 180 | 900 |
+| 250 | 1250 |
+| 300 | 1500 |
+| 450 | 2250 |
+
+Se mantiene el recorte por `perf.max_rod`, que solo entra en aviones lentos
+(C172 a 140 kt de TAS, PA34 a 260, EC35 a 300); en reactores no entra hasta
+600-700 kt, asi que en la practica nunca.
+
+**La excepcion del LLZ no se toca.** Cuando el siguiente punto de la ruta es
+`_LLZ` y el avion esta en la senda, el regimen lo pone `set_rate_descend()` con
+el necesario para llegar al umbral en su altitud:
+
+```python
+t_min = dist_thr / self.ground_spd * 60.
+rate = (self.lvl - alt_pista / 100.) / t_min
+```
+
+Eso ya funcionaba y sigue igual. No hace falta excluirlo a mano porque
+`set_rate_descend()` apaga `std_rate`, y el bloque de la formula solo corre con
+`std_rate` encendido.
+
+**El ascenso no cambia:** sigue usando la PFDB y BADA de reserva.
+
+`pfdb_rocd()` se queda como esta y sabe calcular tambien el ROD, pero el bucle
+de vuelo ya no la llama para bajar. Volver a engancharla seria una linea.
+
+`get_descent_perf()` se sigue usando para la TAS de descenso (Aircraft.py:563);
+lo que se ha quitado es su uso para el regimen.
+
+**Comprobado:** banco `test_descenso.py` (la formula da 300 ft/NM en cinco
+velocidades, la rama de descenso no menciona `pfdb_rocd` ni
+`get_descent_perf`, el ascenso si los conserva, y la senda del LLZ sigue en
+pie). 23 bancos pasan y GAMMA arranca sin errores.
+
+**No probado:** no se ha volado un ejercicio viendo bajar un avion.
+
+---
+
+## [2026-12-15] Parametro PP_libera_arribada_al_asumir en la hoja OSF — FIR.py, GTA.py
+
+**Archivos:** `lib/FIR.py`, `lib/GTA.py`
+
+Una arribada que el pseudopiloto asume no estaba liberada por nadie, asi que el
+puesto local la veia como ENTRANTE NO LIBERADA y no podia asumirla. Con el
+parametro nuevo, al asumirla el pseudopiloto queda liberada y la torre la ve
+como ENTRANTE LIBERADA.
+
+**Como se escribe.** Una fila en la hoja `OSF` del Excel de escenario, con el
+nombre en la columna A y `SI` en la B:
+
+```
+  A                             B
+  PP_libera_arribada_al_asumir  SI
+```
+
+Vale `SI`, `Si`, `si`, `S`, `YES`, `TRUE` o `1`; cualquier otra cosa, y que
+falte la fila, es que no. El nombre se busca en mayusculas y sin espacios, asi
+que da igual como se teclee. Si no esta la fila, nada cambia respecto de antes.
+
+**Que hace exactamente.** En `GTA._h_assume`, rama de pseudopiloto, cuando el
+PP asume un vuelo cuyo destino es un aerodromo del escenario:
+
+```python
+f.release_atc_pos = True
+f.ATC_status = Aircraft.ATC_OK
+if len(f.sector_sequence) > 0:
+    f.next_atc_sector = f.sector_sequence[0]
+```
+
+`OSF.set_status` traduce `to_be_assumed + released` a `ENT_LIB`, que es la
+"entrante liberada" de la hoja OSF. Es lo mismo que `pp_asumir_arranca` ya hacia
+con las salidas.
+
+**Donde NO actua:** si el parametro no esta o esta en NO; si el destino no es un
+aerodromo del escenario (es una salida); si el vuelo esta en PREPARING, que es
+una salida sin arrancar y la lleva la rama de `pp_asumir_arranca`; y si el vuelo
+ya estaba liberado, que no se toca.
+
+**Donde se lee.** La hoja `OSF` se leia entera como filas de bahia
+(rol / estado / acciones / zona). Ahora, antes de eso, se descarta la fila vacia
+y se reconoce la fila de parametro por el nombre (`_OSF_PARAM_BOOL`), que va a
+parar a `fir.params`, de modo que se consulta igual que los de la hoja
+`Escenario`: `fir.param('PP_libera_arribada_al_asumir', False)`.
+
+**De paso:** una fila vacia en la hoja OSF metia una entrada
+`('None','None','None')` en `state_to_bahia`. No casaba con ningun vuelo, pero
+al anadir una fila de parametro lo normal es dejar una linea en blanco de
+separacion, asi que ahora las filas vacias se saltan.
+
+**Comprobado:** sobre una copia del `GCLP.xlsx` real, con la fila en SI, en NO y
+sin la fila: el parametro se lee `True` / `False` / ausente y la tabla de bahias
+queda en 189 en los tres casos. El banco `test_arribadalib.py` llama al
+`_h_assume` y al `OSF.set_status` de verdad y comprueba el paso de
+`ENT_NO_LIB` a `ENT_LIB`, los cuatro casos en que no debe actuar y las once
+formas de escribir la celda.
+
+**No probado:** no se ha corrido un ejercicio asumiendo una arribada con la
+ventana OSF delante.
+
+---
+
+## [2026-12-15] Secuencia fija en aerodromos con un solo GND y una sola torre — FIR.py, GTA.py
+
+**Archivos:** `lib/FIR.py`, `lib/GTA.py`
+
+En un aerodromo con UN puesto de rodadura y UNO de torre no hay nada que
+deducir: una salida rueda y despega, una llegada aterriza y rueda, y un
+sobrevuelo solo lo ve la torre. Ahora la secuencia se fija por tipo de
+operacion y **se salta el calculo geometrico**:
+
+    salida      [GND, LCL]
+    llegada     [LCL, GND]
+    sobrevuelo  [LCL]
+
+**Como se detecta.** Por la hoja `Sector` del Excel de escenario, que es la que
+define la geometria y la que dice cuantos puestos hay: basta con que tenga un
+unico GND (o GMC) y un unico LCL (o TWR). Que ademas haya APP u otros sectores
+da igual. Asi `GCLP_OSF.xlsx` (`GND`, `LCL`) entra, y se quedan fuera
+`LEMD.xlsx`, que tiene ocho (`GND CN/CS/EN/ES` y cuatro `LCL ...`), y
+`LEMH.xlsx`, que solo tiene torre.
+
+GMC y TWR no hay que contemplarlos aparte: la hoja se lee pasando los nombres
+por `_normalize_sector`, que ya los convierte en GND y LCL. Por eso la secuencia
+dice `['GND','LCL']` aunque el Excel ponga GMC y TWR, que es ademas lo que
+espera el resto del codigo (`local_ads`, `boundaries` y las comparaciones de
+GTA usan el nombre normalizado).
+
+Al cargar el vuelo solo se fija si ya traia secuencia: un vuelo sin secuencia no
+pasa por puestos locales y se deja en paz. Y en `_maybe_recalc_sector_sequence`
+se devuelve antes de llegar a `_derive_dep_sector_sequence`, que es el calculo
+que se queria saltar; ese sigue ahi para los escenarios grandes.
+
+**Ademas evita un problema latente.** `_derive_dep_sector_sequence` elige el LCL
+recorriendo los sectores en el orden arbitrario de un diccionario y quedandose
+con el primer poligono que contenga el inicio de la SID; si los de GND y LCL se
+solapan en la cabecera, cual sale elegido no esta determinado. En un aerodromo
+de dos puestos el problema desaparece. En los grandes SIGUE estando, sin tocar.
+
+Un puesto combinado `GND+LCL` no cuenta como un tercer sector: menciona los dos
+roles, asi que no se le asigna ninguno.
+
+Un vuelo local (sale y vuelve al mismo campo) entra por la rama de salida: lo
+primero que hace es rodar. No se pidio ese caso.
+
+Comprobado con `GCLP_OSF.xlsx` real: los cuatro casos salen bien. 21 bancos
+pasan, uno nuevo; LEMD carga igual y no se detecta; GAMMA arranca sin errores.
+**No se ha corrido un ejercicio con la ventana OSF delante.**
+
+Ojo: de GCLP hay tres escenarios y solo `GCLP_OSF.xlsx` tiene GND y LCL; los
+otros dos no tienen hoja OSF y declaran un solo sector.
+
+---
+
+## [2026-12-15] Una salida entre dos aeropuertos de Canarias cogia la secuencia de llegada — FIR.py, GTA.py
+
+**Archivos:** `lib/FIR.py`, `lib/GTA.py`
+
+Reportado como "el IBB7WR no pasa a la OSF de LCL cuando GND lo libera", en un
+ejercicio ABES de GCLP. El IBB7WR es una salida GCLP21L -> GCXO.
+
+Las dos reglas de Canarias estan escritas en este orden: primero la de LLEGADA
+(`FIJAR ['LCL','GND']`) y despues la de SALIDA (`FIJAR ['GND','LCL']`). El vuelo
+sale de GCLP, asi que le toca la segunda; pero **tambien aterriza en GCXO**, que
+esta en la lista de la primera, y la primera se evalua antes. Como `FIJAR` marca
+`fijado` y la siguiente ya no entra, al vuelo se le quedaba la secuencia de
+llegada: empezaba en LCL con GND detras, y al liberarlo GND no habia ningun LCL
+por delante.
+
+Solo afectaba a vuelos **entre dos de los tres aeropuertos de la regla**
+(GCXO, GCTS, GCLP). Un GCLP -> LEMD salia bien, y por eso no saltaba a la vista.
+
+La regla no puede decidirse solo por los aeropuertos del vuelo: hay que saber
+que es el vuelo **para la posicion que lo controla**. Eso ya esta en
+`fir.local_ads[sector]`, que GTA usa en otros sitios. `apply_sector_seq_rules`
+recibe ahora ese dato y descarta las reglas de llegada para un vuelo que sale de
+un aeropuerto de la posicion, y al reves.
+
+Es conservador: sin `local_ads`, o si el vuelo sale y llega a aeropuertos de la
+propia posicion, no se descarta nada y manda el orden de las reglas, como antes.
+
+Comprobado con el escenario real de GCLP (`local_ads['LCL'] = ['GCLP']`): el
+IBB7WR pasa de `['LCL','GND']` a `['GND','LCL']`. 20 bancos pasan, uno nuevo,
+con las regresiones de LEBL incluidas. **No se ha corrido el ejercicio.**
+
+Sin tocar, encontrado de paso: `_derive_dep_sector_sequence` (GTA.py) elige el
+sector LCL recorriendo un diccionario de orden arbitrario y quedandose con el
+primer poligono que contenga el inicio de la SID. Si GND y LCL se solapan en la
+cabecera, cual sale elegido no esta determinado.
+
+---
+
 ## [2026-12-15] El directo deja de reanimar el descenso: boton NIVEL STD — Aircraft.py, GTA.py, Pseudopilot.py, RaElements.py
 
 **Archivos:** `lib/Aircraft.py`, `lib/GTA.py`, `lib/Pseudopilot.py`, `lib/RaElements.py`

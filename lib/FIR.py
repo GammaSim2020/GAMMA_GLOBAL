@@ -58,6 +58,22 @@ _SECTOR_ALIASES = {'TWR': 'LCL',
 # Orden de aplicacion determinista: alias mas largos primero (p.ej. 'LEST TMA' antes que 'TMA').
 _SECTOR_ALIAS_ORDER = sorted(_SECTOR_ALIASES.keys(), key=lambda a: (-len(a), a))
 
+
+# Parametros que se escriben en la hoja 'OSF' en vez de en la hoja 'Escenario',
+# una fila con el nombre en la columna A y SI/NO en la B. La clave de busqueda
+# va en mayusculas y sin espacios, para que de igual como se teclee.
+_OSF_PARAM_BOOL = {
+    'PP_LIBERA_ARRIBADA_AL_ASUMIR': 'PP_libera_arribada_al_asumir',
+}
+
+
+def _osf_param_si(valor):
+    """True si la celda dice que si. Vale SI, Si, SI con tilde, S, YES, TRUE, 1."""
+    if valor is None:
+        return False
+    v = str(valor).strip().upper()
+    return v[:1] in ('S', 'Y', 'T', '1')
+
 def _normalize_sector(name):
     """Reemplaza aliases (TWR/GMC/CLD) por nombres canónicos (LCL/GND/CLR) en un nombre de sector."""
     if name is None:
@@ -477,8 +493,99 @@ def _read_sector_seq_sheet(ws):
     return rules
 
 
-def apply_sector_seq_rules(rules, a, posicion, fir_ads=()):
-    """Devuelve la secuencia de sectores de 'a' tras aplicar las reglas del escenario."""
+def rol_de_sector(nombre):
+    """Rol de un sector de la hoja 'Sector': 'GND', 'LCL' o None.
+
+    Los nombres llegan ya normalizados de la lectura de la hoja (GMC -> GND,
+    TWR -> LCL), y pueden llevar apellido: 'GND CN', 'LCL 32L/14R'. Un nombre
+    que mencione los dos ('GND+LCL', un puesto combinado) no es ni uno ni otro.
+    """
+    if nombre is None:
+        return None
+    tokens = str(_normalize_sector(nombre)).upper().replace('+', ' ').split()
+    roles = set(t for t in tokens if t in ('GND', 'LCL'))
+    if len(roles) != 1:
+        return None
+    return roles.pop()
+
+
+def osf_dos_roles(firs):
+    """(nombre_GND, nombre_LCL) si la hoja 'Sector' tiene UNO de cada, o None.
+
+    La hoja 'Sector' del Excel de escenario es la que define la geometria y la
+    que dice cuantos puestos hay. Basta con que haya un unico GND (o GMC) y un
+    unico LCL (o TWR); que ademas haya APP u otros sectores da igual.
+
+    Asi entra un aerodromo pequeno (GCLP_OSF: 'GND' y 'LCL') y se quedan fuera
+    LEMD, que tiene ocho ('GND CN/CS/EN/ES' y cuatro 'LCL ...'), y LEMH, que
+    solo tiene torre.
+
+    GMC y TWR no hay que contemplarlos aparte: la hoja se lee pasando los
+    nombres por _normalize_sector, que ya los convierte en GND y LCL.
+    """
+    cache = getattr(firs, '_osf_dos_roles_cache', False)
+    if cache is not False:
+        return cache
+    res = None
+    gnds = [s for s in getattr(firs, 'sectors', []) if rol_de_sector(s) == 'GND']
+    lcls = [s for s in getattr(firs, 'sectors', []) if rol_de_sector(s) == 'LCL']
+    if len(gnds) == 1 and len(lcls) == 1:
+        res = (gnds[0], lcls[0])
+    try:
+        firs._osf_dos_roles_cache = res
+    except Exception:
+        pass
+    return res
+
+
+def secuencia_osf_dos_roles(firs, a, posicion):
+    """Secuencia de puestos locales sin calculo geometrico, o None.
+
+    En un aerodromo con UN solo GND y UNA sola torre no hay nada que deducir:
+    una salida rueda y despega (GND, LCL), una llegada aterriza y rueda
+    (LCL, GND), y un sobrevuelo solo lo ve la torre (LCL). El calculo por
+    geometria de GTA._derive_dep_sector_sequence sobra aqui, y ademas puede
+    elegir mal: recorre los sectores en el orden arbitrario de un diccionario
+    y se queda con el primer poligono que contenga el inicio de la SID, asi
+    que si GND y LCL se solapan en la cabecera no esta determinado cual sale.
+
+    Devuelve None si el escenario no es de dos puestos o no se sabe contra que
+    aeropuertos comparar: entonces manda lo de siempre.
+    """
+    dos = osf_dos_roles(firs)
+    if dos is None:
+        return None
+    (gnd, lcl) = dos
+    locales = set(str(x).upper() for x in firs.local_ads.get(posicion, []))
+    if not locales:
+        # Puesto combinado ('GND+LCL') o posicion que no declara aeropuertos:
+        # se compara contra los del escenario, que en estos casos es uno.
+        locales = set(str(x).upper() for x in getattr(firs, 'aerodromes', {}))
+    if not locales:
+        return None
+    sale = str(getattr(a, 'adep', '')).upper() in locales
+    llega = str(getattr(a, 'ades', '')).upper() in locales
+    if sale:
+        # El vuelo local que sale y vuelve al mismo campo entra por aqui: lo
+        # primero que hace es rodar, y eso es lo que decide quien tiene la
+        # ficha al principio.
+        return [gnd, lcl]
+    if llega:
+        return [lcl, gnd]
+    return [lcl]
+
+
+def apply_sector_seq_rules(rules, a, posicion, fir_ads=(), local_ads=()):
+    """Devuelve la secuencia de sectores de 'a' tras aplicar las reglas del escenario.
+
+    'local_ads' son los aeropuertos que controla esta posicion (fir.local_ads).
+    Sirve para saber que es el vuelo AQUI: si sale de uno de ellos es una
+    salida, aunque ademas aterrice en otro aeropuerto nombrado por la misma
+    regla. Sin eso, un GCLP -> GCXO casaba con la regla de LLEGADA de Canarias
+    (porque aterriza en GCXO, que esta en su lista), se le fijaba la secuencia
+    de llegada ['LCL', 'GND'] y el avion empezaba en LCL con GND detras: al
+    liberarlo GND no pasaba a LCL porque LCL ya habia quedado atras.
+    """
     seq = list(a.sector_sequence)
     if not seq or not rules:
         return seq
@@ -486,6 +593,14 @@ def apply_sector_seq_rules(rules, a, posicion, fir_ads=()):
     twr_only = any(k in pos_upper for k in ('LCL', 'GND')) and 'APP' not in pos_upper
     deprwy = str(getattr(a, 'deprwy', '') or '')
     desrwy = str(getattr(a, 'desrwy', '') or '')
+    # Que es este vuelo para ESTA posicion. Solo se decide cuando esta claro:
+    # si no hay local_ads, o el vuelo sale y llega a aeropuertos de la propia
+    # posicion, no se descarta nada y manda el orden de las reglas, como antes.
+    locales = set(str(x).upper() for x in (local_ads or ()))
+    sale_de_aqui = bool(locales) and str(getattr(a, 'adep', '')).upper() in locales
+    llega_aqui = bool(locales) and str(getattr(a, 'ades', '')).upper() in locales
+    solo_dep = sale_de_aqui and not llega_aqui
+    solo_arr = llega_aqui and not sale_de_aqui
     fijado = False
     for r in rules:
         if r.get('si_escenario') and not any(x in fir_ads for x in r['si_escenario']):
@@ -493,6 +608,11 @@ def apply_sector_seq_rules(rules, a, posicion, fir_ads=()):
         if r['pos'] == 'TWR' and not twr_only:
             continue
         if r['pos'] == 'APP' and twr_only:
+            continue
+        # Un vuelo que sale de aqui no coge reglas de llegada, y al reves.
+        if solo_dep and r['op'] == 'ARR':
+            continue
+        if solo_arr and r['op'] == 'DEP':
             continue
         match = False
         for op, ad, rwy in (('DEP', a.adep, deprwy), ('ARR', a.ades, desrwy)):
@@ -908,12 +1028,28 @@ class ESCENARIO:
         except ValueError:
             logging.error("Unable to read 'Sector' sheet data. Error: %s", row)
 
+        self.osf_params = {}   # Parametros escritos en la hoja OSF
         try:
             self.state_to_bahia = {}
             # La hoja OSF es opcional: los escenarios PICT/UCS no la tienen.
             if 'OSF' not in self.book:
                 logging.info("Sheet 'OSF' not found in the workbook (escenario sin OSF).")
             for row in (self.book['OSF'].rows if 'OSF' in self.book else []):
+                # Una fila vacia no describe una bahia. Sin esto se cuela una
+                # entrada ('None','None','None'), que no casa con ningun vuelo
+                # pero ensucia la tabla; y una linea en blanco de separacion es
+                # lo normal en cuanto se anade una fila de parametro.
+                if all(c.value is None for c in row[:4]):
+                    continue
+                # Una fila de parametro no describe una bahia: nombre en A y
+                # SI/NO en B. Se reconoce por el nombre y se salta.
+                _clave = str(row[0].value).strip().upper().replace(' ', '') \
+                    if row[0].value is not None else ''
+                if _clave in _OSF_PARAM_BOOL:
+                    _nombre = _OSF_PARAM_BOOL[_clave]
+                    self.osf_params[_nombre] = _osf_param_si(row[1].value)
+                    logging.info("Hoja OSF: %s = %s", _nombre, self.osf_params[_nombre])
+                    continue
                 rol_list = (str(row[0].value)).split(',')
                 osf_status_list = (str(row[1].value)).split(',')
                 action_list = (str(row[2].value)).split(',')
@@ -1771,6 +1907,9 @@ class FIR:
         self.params_raw = datos_escenario.params_raw
         self.params = _default_params(self.name, self.aps, self.sectors, self.aerodromes.keys())
         _apply_param_rows(self.params, self.params_raw)
+        # Los que se escriben en la hoja OSF entran en el mismo sitio, para que
+        # se consulten igual: fir.param('PP_libera_arribada_al_asumir', False).
+        self.params.update(getattr(datos_escenario, 'osf_params', {}))
         self.sector_seq_from_sheet = datos_escenario.sector_seq_rules is not None
         if self.sector_seq_from_sheet:
             self.sector_seq_rules = datos_escenario.sector_seq_rules
