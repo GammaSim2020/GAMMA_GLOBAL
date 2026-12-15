@@ -8,15 +8,28 @@ muchas de una vez y las deja en una hoja de calculo para revisarlas.
     python pfdb_download.py                    (lee pfdb_tipos.txt)
     python pfdb_download.py --salida perf.xlsx
     python pfdb_download.py A20N B738 CRJX     (solo esos tipos)
+    python pfdb_download.py --atc-pfdb          (ademas, escribe atc_pfdb.txt)
+    python pfdb_download.py --atc-pfdb otro.txt (a otro fichero)
 
 La lista de tipos esta en pfdb_tipos.txt, con una nota de donde sale cada uno.
+
+QUE ESCRIBE --atc-pfdb
+El fichero que lee el simulador, con una seccion por tipo. De lo que hubiera
+alli conserva DOS cosas, porque las escribe una persona y no salen de la base:
+la cabecera y la seccion [equivalences]. Lo demas se reescribe entero, asi que
+no edites a mano el resultado: las correcciones van en pfdb_correcciones.txt,
+con su motivo al lado, y se aplican en cada ejecucion.
+Los ceros no se escriben: un 0 en la ficha quiere decir "este tramo no aplica"
+(una avioneta no tiene subida a FL240), no "cero".
 
 POR QUE UN EXCEL Y NO atc_pfdb.txt DIRECTAMENTE
 La base de datos publica valores imposibles de vez en cuando: se han visto un
 MCS de 1500 kt (C25A), un descenso a 400 kt IAS (C680) y una Vat de 5 kt
 (EC35). Si eso entra solo en el simulador, un alumno ve un Citation a 1500 kt.
 El Excel es el sitio donde una persona mira la columna REVISAR, decide, y de
-ahi sale atc_pfdb.txt. No te saltes ese paso.
+ahi sale atc_pfdb.txt. No te saltes ese paso: --atc-pfdb escribe los dos de una
+vez, asi que usalo solo cuando ya hayas revisado el Excel de la vuelta anterior
+o sepas que la columna REVISAR sale vacia.
 
 La columna REVISAR marca lo que no supera las comprobaciones de LIMITES, mas
 la Vat que sale por encima del MCS. Que este vacia no quiere decir que el dato
@@ -24,7 +37,7 @@ sea bueno, solo que no es absurdo.
 
 CORTESIA CON EL SERVIDOR
 Una peticion por segundo (--espera lo cambia) y las paginas se guardan en
-cache/ : al repetir no se vuelve a pedir nada. Para forzar, --sin-cache.
+cache_pfdb/ : al repetir no se vuelve a pedir nada. Para forzar, --sin-cache.
 
 AVISO DE EUROCONTROL, al pie de cada ficha:
     "All data presented is only indicative and should not be used
