@@ -2,6 +2,70 @@
 
 ---
 
+## [2026-12-10] Referencia completa de la hoja `Escenario` — docs/
+
+**Archivos:** `docs/HOJA_ESCENARIO.md` (nuevo); `docs/PARAMETROS_ESCENARIO.md`
+
+`PARAMETROS_ESCENARIO.md` explica *para qué sirve* cada clave de la unificación, pero quien
+prepara un Excel necesita antes saber *qué puede escribir y cómo*: no recogía las filas
+clásicas de la hoja (`aeropuerto`, `pistas`, `elevaciones`, `hp`, `zonasOSF`, velocidades de
+rodaje...) ni el tipo de dato de cada clave.
+
+1. **`HOJA_ESCENARIO.md`**: todas las claves de la hoja `Escenario` con su tipo (Sí/No,
+   número, texto, lista, por elemento, multicolumna), unidad, columnas que ocupan y valor por
+   defecto. Las 34 claves de `_PARAM_KEYS` se han contrastado con el código: coinciden una a una
+   con `_PARAM_BOOL/_NUM/_STR/_LIST/_MAP` y ninguna se queda sin valor en `_default_params()`.
+2. Se documentan dos cosas que no estaban escritas en ningún sitio y causan filas que "no hacen
+   nada": **cómo se compara la clave** (las clásicas, exacta y sin espacios; `vel_APP`, `vel_1MN`
+   y `obs`, sin distinguir mayúsculas; las de parámetro, toleran espacios) y **qué pasa con las
+   filas repetidas** (acumulan, manda la primera o manda la última, según la clave).
+3. Se recogen las celdas fijas **C2:F2** (referencia geográfica), que se leen por posición y sin
+   clave en la columna A.
+4. `PARAMETROS_ESCENARIO.md`: enlace al nuevo documento y alta de **`activacion_manual_ads`**, que
+   estaba declarada y en uso (tabulares PREACT y ACT) pero sin documentar.
+
+---
+
+## [2026-12-09] Fichas de obstaculo iniciales desde el escenario — FIR.py, osf/OSF.py
+
+**Archivos:** `lib/FIR.py` — `_obst_color()` (nueva), `_read_obstaculo_row()` (nueva), `ESCENARIO.__init__()`, `FIR.__init__()`, `Add_fir()`; `lib/osf/OSF.py` — `OSF.__init__()`, `_add_obstaculos_escenario()` (nuevo)
+
+Las fichas de obstaculo solo podian crearse a mano con el boton OBST durante el ejercicio. Cuando
+el ejercicio arranca con una pista o una calle de rodaje cerrada, el instructor tenia que teclear
+la ficha en cada sesion. Ahora el escenario puede declararlas y nacen al abrirse la ventana OSF.
+
+1. **Filas `obs` de la hoja `Escenario`** (columna A = `obs`). Se leen aparte de `params`, como
+   `zonasOSF`, porque necesitan cuatro columnas y hay una fila por ficha: B = bahia, C = zona
+   empezando en 1, D = texto, E = color por nombre (`AZUL`, `ROJO`, `AMARILLO`, `BLANCO`) o
+   `#rrggbb`. El resultado queda en `fir.obstaculos` como lista de diccionarios planos, que es lo
+   que exige el pickle del `fir` a los clientes. Una fila ilegible se registra en el log y no
+   impide cargar el escenario.
+
+   ```
+   obs | GND | 3 | JANDER  | AZUL
+   obs | LCL | 4 | KLANDER | ROJO
+   ```
+
+2. **Nacen en `OSF.__init__()`**, antes del primer `draw_zonas()`. Son fichas de obstaculo
+   normales (`is_obstaculo`), identicas a las del boton OBST: se editan, se recolorean, se
+   transfieren y se borran igual. **Si el escenario no trae filas `obs` el comportamiento es
+   exactamente el de antes.**
+3. **La bahia de la columna B se compara partiendo `bahia_type`.** Un puesto que reune varios
+   roles abre una ventana combinada (`GND+LCL`, `GND+CLR`, ver `RaDisplay.set_active_sectors`
+   y `UCS.__init__`), asi que una fila `GND` tiene que valer tambien para esa ventana;
+   comparando la cadena entera no nacia ninguna ficha en GCLP, que es un puesto `GND+LCL`.
+   Mismo criterio que con los sectores combo.
+4. La zona del Excel se cuenta desde 1 (lo que ve el controlador) y se convierte al indice interno.
+   Si la zona no existe en esa bahia, la ficha se descarta con un `logging.error`, porque el numero
+   de zonas depende de `zonasOSF` y no es el mismo en todas las bahias. Al crearlas, el log deja
+   `OSF <bahia>: N ficha(s) de obstaculo creadas desde el escenario`.
+5. `Add_fir()`: con varios Excel, mandan las fichas del principal; solo si no trae ninguna se usan
+   las del anadido. No se mezclan para no duplicar fichas iguales.
+
+Documentado en `docs/PARAMETROS_ESCENARIO.md` (1.11) y `docs/MODIFICACIONES_EXCEL.md` (fila 12).
+
+---
+
 ## [2026-12-04] No se puede arrancar un ejercicio si ya hay una sesion de GAMMA corriendo — GTA.py, GAMMA.py, ExerciseGenerator.py
 
 **Archivos:** `lib/GTA.py` — `ServerPortBusyError` (nueva), `GTA.__init__()`, `GTA.startTCP()`; `GAMMA.py` — `Launch()`, imports; `lib/ExerciseGenerator.py` — creacion del GTA del Timeline

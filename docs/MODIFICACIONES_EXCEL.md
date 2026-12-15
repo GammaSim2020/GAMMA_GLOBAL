@@ -19,6 +19,7 @@ Formato de las filas nuevas en la hoja `Escenario`: columna A = clave, columna B
 | 9 | GCLP, GCTS, GCXO, LEBB (hoja vacía), LEST, LERS, LEMG (sin hoja) | `RetrocesosOSF` | Rellenar una fila por stand: B = stand, C = `S` si admite retroceso, D-G = direcciones (N, S, E, W) | Sin datos se aplica la regla general (S/U → P/B con P/W y P/E). Solo si se quiere decidir por stand | Opcional | 4 |
 | 11 | Escenarios que quieran perfil de velocidad en aproximación (LEST **ya lo tiene**: 160/100 y 120/70) | `Escenario` | Filas `vel_APP` y `vel_1MN`, columna B = estelas M/H/J, columna C = estela L | Hasta ahora GAMMA_GLOBAL ignoraba esas filas; desde este cambio sí se aplican, así que conviene revisar los valores antes de la primera sesión | Informativo / revisar | Unif. |
 | 10 | Escenarios que hoy se ejercitan con la versión clásica `C:\GAMMA` (botonera de torre simple) | `Escenario` | Fila `botonera_ext` \| `0` | GAMMA_GLOBAL monta la botonera extendida de cuatro filas en todos los escenarios. Con `0` se monta la de tres filas de la versión clásica | Opcional, **pendiente de decidir en qué escenarios** | Unif. |
+| 12 | Escenarios OSF que quieran obstáculos puestos de salida (pista o calle de rodaje cerrada, obras...) | `Escenario` | Una fila `obs` por ficha: B = bahía (`LCL`/`GND`/`CLR`, vacío = todas), C = zona empezando en 1, D = texto, E = color (`AZUL`, `ROJO`, `AMARILLO`, `BLANCO` o `#rrggbb`) | Las fichas de obstáculo solo podían crearse a mano con el botón OBST durante el ejercicio | Opcional | Unif. |
 
 ## Escenarios sin cambios necesarios
 

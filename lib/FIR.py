@@ -270,6 +270,48 @@ def select_bahia_fijos(fijos, sector):
     return [f for f in fijos if not f['pos']]
 
 
+# ---------------------------------------------------------------------------
+# Fichas de obstaculo iniciales de la ventana OSF.
+# Filas 'obs' de la hoja 'Escenario' (una por ficha):
+#   A obs
+#   B bahia   bahia_type de la ventana OSF (LCL, GND, CLR); vacio = todas.
+#             Un puesto con varios roles abre una ventana combinada (GND+LCL,
+#             GND+CLR) que acepta tanto las filas GND como las LCL/CLR.
+#   C zona    numero de zona dentro de la ventana, empezando en 1
+#   D texto   texto de la ficha (se pasa a mayusculas y se corta a 20 caracteres)
+#   E color   BLANCO | AZUL | ROJO | AMARILLO o '#rrggbb'; vacio = blanco
+# Nacen al abrirse la ventana y son fichas de obstaculo normales: el controlador
+# puede editarlas, cambiarles el color, transferirlas y borrarlas.
+# ---------------------------------------------------------------------------
+_OBST_COLORES = {'BLANCO': '#ffffff', 'AZUL': '#0066ff',
+                 'ROJO': '#ff3333', 'AMARILLO': '#ffd800'}
+
+
+def _obst_color(v):
+    """Color de fondo de una ficha de obstaculo (nombre, '#rrggbb' o blanco)."""
+    s = str(v).strip() if v is not None else ''
+    if not s:
+        return '#ffffff'
+    if s.startswith('#'):
+        return s.lower()
+    return _OBST_COLORES.get(s.upper(), '#ffffff')
+
+
+def _read_obstaculo_row(row):
+    """Ficha de obstaculo descrita por una fila 'obs' de la hoja 'Escenario'."""
+    vals = [cell.value for cell in row[1:5]]
+    vals += [None] * (4 - len(vals))
+    bahia = str(vals[0]).strip().upper() if vals[0] is not None else ''
+    zona = int(float(vals[1])) if vals[1] is not None else 1
+    if zona < 1:
+        raise ValueError('zona %s' % vals[1])
+    texto = vals[2] if vals[2] is not None else ''
+    if not isinstance(texto, basestring):
+        texto = str(texto)
+    return {'bahia': bahia, 'zona': zona,
+            'texto': texto.strip().upper()[:20], 'color': _obst_color(vals[3])}
+
+
 def _to_bool(v):
     if v is None:
         return False
@@ -480,6 +522,7 @@ class ESCENARIO:
         self.gates = []
         self.hp = {}
         self.zonasOSF = {}
+        self.obstaculos = []  # Fichas de obstaculo iniciales de OSF (filas 'obs')
         self.params_raw = {}  # Parametros de escenario (ver _PARAM_KEYS)
 
         for row in self.book['Escenario'].rows:
@@ -586,6 +629,13 @@ class ESCENARIO:
                         self.zonasOSF[key] = str(row[2].value)
                 except:
                     logging.error("Unable to read 'zonasOSF' in 'Escenario' sheet. Error: %s", row)
+
+            elif row[0].value is not None and str(row[0].value).strip().lower() in ('obs', 'obstaculo'):
+                try:
+                    self.obstaculos.append(_read_obstaculo_row(row))
+                except:
+                    logging.error("Unable to read 'obs' in 'Escenario' sheet. Error: %s",
+                                  [cell.value for cell in row[:5]])
 
             elif row[0].value is not None and str(row[0].value).strip() in _PARAM_KEYS:
                 vals = [cell.value for cell in row[1:3]]
@@ -1613,6 +1663,7 @@ class FIR:
         self.gates = datos_escenario.gates  # Sheet Escenario: puertas
         self.hp = datos_escenario.hp  # Sheet Escenario: Holding Points
         self.zonasOSF = datos_escenario.zonasOSF  # Sheet Excenario: OSF zonas
+        self.obstaculos = datos_escenario.obstaculos  # Sheet Escenario: fichas de obstaculo de OSF
         self.state_to_bahia = datos_escenario.state_to_bahia  # Sheet OSF
         self.osf_layouts = datos_escenario.osf_layouts  # Sheet OSF_Layout (fichas normales)
         self.osf_ext_layouts = datos_escenario.osf_ext_layouts  # Sheet OSF_Layout (fichas extendidas)
@@ -2314,6 +2365,10 @@ def Add_fir(firs, fir):
         if not getattr(firs, 'bahia_fijos_from_sheet', False) and getattr(fir, 'bahia_fijos_from_sheet', False):
             firs.bahia_fijos = fir.bahia_fijos
             firs.bahia_fijos_from_sheet = True
+        # Fichas de obstaculo: las del Excel principal mandan; si no trae ninguna,
+        # se usan las del anadido (no se mezclan, para no duplicar fichas).
+        if not getattr(firs, 'obstaculos', None):
+            firs.obstaculos = list(getattr(fir, 'obstaculos', []))
     except:
         logging.error("Unable to merge scenario parameters", exc_info=True)
 

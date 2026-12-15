@@ -6,6 +6,8 @@ Guía para quien prepara o mantiene los Excel de escenario. Recoge **todo lo que
 
 Al cargar el escenario, el log (`GAMMA.log`) muestra la línea `Parametros de escenario <nombre>: {...}` con los valores efectivos: es la forma de comprobar que lo que se ha puesto en el Excel se ha leído.
 
+Referencia del **formato** de la hoja `Escenario` (todas las claves con su tipo de dato, mayúsculas, filas repetidas y celdas fijas): [`HOJA_ESCENARIO.md`](HOJA_ESCENARIO.md).
+
 Los valores por defecto están en un solo sitio del código: `lib/FIR.py`, funciones `_default_params()`, `_default_bahia_fijos()` y la lista `_DEFAULT_SECTOR_SEQ_RULES`.
 
 ---
@@ -32,6 +34,7 @@ Mismo formato que `taxi_ias` o `zonasOSF`: **columna A = clave**, columna B = va
 | `orientaciones` | Lista | Orientaciones del botón GEOSTANDAR | `FIELD,NORTH,EAST,SOUTH,WEST` en LEMD; `NORTH,FIELD` en el resto |
 | `min_alt_visible` | Por sector (B = sector, C = cientos de pies) | Oculta los tracks por debajo de esa altitud en esa posición | LEGR → 50 |
 | `osf_lcl_por_sector` | Sí/No | Una ventana OSF por cada sector LCL | Sí en LEPA |
+| `activacion_manual_ads` | Lista de aeródromos | Las salidas de estos aeródromos hay que **activarlas a mano** (simula falta de cobertura radar): la tabular PREACT muestra todas las preactivadas sin filtrar por EOBT y la tabular ACT solo las ya activadas | `LEGR` en el escenario GRANADA; vacío en el resto |
 | `botonera_ext` | Sí/No | Botonera del puesto de controlador: **extendida** de cuatro filas (estilo SACTA, la de GAMMA_GLOBAL y LEBL) o **simple de torre** de tres filas (la de la versión clásica `C:\GAMMA`, con BRILLOS, VAEROD, OJEO, PRUM, PVs, LIN 2/3/4, EXP+/EXP−, tamaño de etiqueta y flechas diagonales) | Sí (extendida) |
 
 ### 1.2 Pseudopiloto
@@ -120,6 +123,28 @@ Opcional en la hoja `OSF`: filas con las acciones `CRR`, `CRU`, `ENR`, `ENT`, `L
 | Clave | Tipo | Qué hace | Por defecto |
 |---|---|---|---|
 | `refresco_aire` | Número (s) | Radar del controlador: los móviles en vuelo se refrescan solo cada N segundos (los de tierra, en cada ciclo). Útil en ejercicios largos con mucho tráfico. Solo tiene efecto si es mayor que el refresco del radar (1 s en FIELD/NORTH, 5 s en el resto) | 0 = todos en cada ciclo |
+
+### 1.11 Fichas de obstáculo iniciales de OSF
+
+Fichas de obstáculo que **nacen ya puestas** al abrirse la ventana OSF, sin que el controlador tenga que crearlas con el botón OBST. Una fila `obs` por ficha; a diferencia del resto de claves usa **cuatro columnas**:
+
+| Columna | Contenido | Obligatorio |
+|---|---|---|
+| A | `obs` | Sí |
+| B | Bahía: `LCL`, `GND` o `CLR`. Vacío = la ficha nace en todas las bahías | No |
+| | *(si el puesto reúne varios roles, su ventana OSF es combinada — `GND+LCL` o `GND+CLR` — y acepta tanto las filas `GND` como las `LCL`/`CLR`)* | |
+| C | Zona de la ventana, **empezando en 1** | Sí |
+| D | Texto de la ficha (se pasa a mayúsculas y se corta a 20 caracteres, igual que al teclearlo) | Sí |
+| E | Color de fondo: `BLANCO`, `AZUL`, `ROJO`, `AMARILLO` o un `#rrggbb`. Vacío = blanco | No |
+
+```
+obs | LCL |  2 | Pista04    | azul
+obs | GND |  1 | WIP TWY B  | #ff3333
+```
+
+Son **fichas de obstáculo normales**, idénticas a las creadas con el botón OBST: el controlador puede editar el texto, cambiar el color con el botón derecho, transferirlas a otro sector y borrarlas. Al reiniciar el ejercicio vuelven a nacer.
+
+El número de zonas de cada bahía lo fija `zonasOSF` (4 en `CLR`); ojo, la bahía combinada tiene su propia cuenta (`GND+LCL` en `zonasOSF`). Si una fila pide una zona que no existe en esa bahía, la ficha se descarta y queda la razón en `GAMMA.log`. Cuando se crean, el log muestra `OSF <bahía>: N ficha(s) de obstaculo creadas desde el escenario`. **Si el escenario no trae ninguna fila `obs`, todo sigue como antes.**
 
 ---
 

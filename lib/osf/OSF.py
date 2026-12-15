@@ -356,6 +356,9 @@ class OSF(object):
         # --- Alturas relativas de las zonas ---
         self.zona_heights = [1.0 / self.zonas_count for _ in range(self.zonas_count)]
 
+        # Fichas de obstáculo declaradas en el escenario (filas 'obs')
+        self._add_obstaculos_escenario()
+
         # Inicialización de layout
         self.update_zona_heights()
         self.draw_zonas()
@@ -1178,6 +1181,55 @@ class OSF(object):
 
         self.zonas[zona_idx]["fichas"].append(ficha)
         self.draw_zonas()
+
+    def _add_obstaculos_escenario(self):
+        """
+        Crea al abrir la ventana las fichas de obstáculo declaradas en la hoja
+        'Escenario' del escenario (filas 'obs'; ver FIR._read_obstaculo_row).
+        Son fichas de obstáculo normales, iguales a las creadas con el botón
+        OBST: se pueden editar, recolorear, transferir y borrar. Si el escenario
+        no trae ninguna fila 'obs', este método no hace nada.
+        """
+        # Bahías a las que atiende esta ventana. bahia_type puede ser combinado
+        # ('GND+LCL'), así que una fila 'GND' también vale para esa ventana.
+        propias = set()
+        completa = str(self.bahia_type or "").strip().upper()
+        if completa:
+            propias.add(completa)
+        for parte in completa.replace(",", "+").split("+"):
+            parte = parte.strip()
+            if parte:
+                propias.add(parte)
+
+        creadas = 0
+        for obst in (getattr(self.fir, "obstaculos", None) or []):
+            try:
+                bahia = (obst.get("bahia") or "").strip().upper()
+                if bahia and bahia not in propias:
+                    continue  # fila dirigida a otra bahía
+                zona_idx = int(obst.get("zona", 1)) - 1  # en el Excel las zonas empiezan en 1
+                if not (0 <= zona_idx < self.zonas_count):
+                    logging.error("Obstaculo '%s': zona %s inexistente en la bahia %s (%d zonas)",
+                                  obst.get("texto", ""), obst.get("zona"),
+                                  self.bahia_type, self.zonas_count)
+                    continue
+                ficha = {
+                    "fields": ["obstaculo"],
+                    "values": {"obstaculo": obst.get("texto", "")},
+                    "local_dep": False,
+                    "local_des": False,
+                    "field_bg": {"obstaculo": obst.get("color", "#ffffff")},
+                    "x_offset": 0,
+                    "is_obstaculo": True,
+                }
+                self.zonas[zona_idx]["fichas"].append(ficha)
+                creadas += 1
+            except Exception:
+                logging.error("Obstaculo del escenario ilegible: %s", obst, exc_info=True)
+
+        if creadas:
+            logging.info("OSF %s: %d ficha(s) de obstaculo creadas desde el escenario",
+                         self.bahia_type, creadas)
 
     def receive_transferred_obstaculo(self, obstaculo_texto, obstaculo_color):
         """
