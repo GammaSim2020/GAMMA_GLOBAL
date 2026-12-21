@@ -2305,3 +2305,77 @@ eldt_ext = str(eldt_raw) if eldt_raw is not None else ""
 # park
 park_ext = str(getattr(f, "park", "") or "") if f else ""
 ```
+
+## [2026-12-21] Brillo por defecto configurable por mapa (columna H de la hoja SACTA)
+
+Hasta ahora todos los mapas compartian brillo: `set_MAP_intensity()` recorria
+`self.maps.values()` y asignaba a todos `intensity["GLOBAL"] * intensity["MAP"]`,
+asi que los sliders del controlador los movian en bloque. El modelo ya soportaba
+brillo por mapa (`RaMap.intensity` es una propiedad y su setter redibuja solo ese
+mapa); lo uniforme era unicamente la asignacion.
+
+Se anade una **columna H opcional en la hoja SACTA** del escenario con el brillo
+propio de cada mapa. Es un **multiplicador relativo**, no un valor absoluto:
+
+- vacia, ausente, 1.0, no numerica o <= 0  ->  comportamiento de siempre
+- 1.2  ->  ese mapa se dibuja un 20% mas brillante que el resto
+- los sliders de brillo siguen actuando por encima
+
+El valor se admite en **una fila cualquiera del mapa o en todas**: se usa el
+primero que aparece, y si alguna fila del mismo mapa trae un valor distinto se
+avisa por log y se mantiene el primero. Esto importa porque la hoja SACTA de
+LEMH tiene 3954 filas y **no tiene fila de cabecera**, asi que la columna H no
+lleva etiqueta y es facil rellenarla en la fila que no es.
+
+### Compatibilidad, en los dos sentidos
+
+- Un GAMMA **sin** este cambio no mira mas alla de la columna G (`row[6]`, con un
+  `IndexError` capturado), asi que un escenario **con** columna H sigue abriendo.
+- Un GAMMA **con** el cambio carga un escenario **sin** columna H con todos los
+  mapas a 1.0, que es el comportamiento anterior.
+- Los mapas que no salen de la hoja SACTA (`Linea de Costa`, `Rodadura<AD>`,
+  `INCW ...`) no tienen entrada; se usa `.get(nombre, 1.0)` y caen a 1.0.
+
+### Puntos tocados
+
+`lib/FIR.py`
+1. `_brillo_mapa(row)` nuevo, antes de `_normalize_sector`. Admite coma decimal
+   y avisa por log de valores invalidos.
+2. `self.sacta_brillo = {}` junto a `self.sacta_order`.
+3. En el lector de SACTA, `self.sacta_brillo[row[1].value] = _brillo_mapa(row)`
+   la primera vez que aparece cada mapa.
+4. `self.local_maps_brillo = {}` junto a `self.local_maps`.
+5. En `sacta()`, se propaga a `local_maps_brillo` con 1.0 por defecto.
+6. En la fusion de varios FIR, `check_len_dict` tambien sobre `local_maps_brillo`.
+
+`lib/RaDisplay.py`
+7. Al construir cada mapa local: `intensity=map_intensity * brillo_mapa` y se
+   guarda `map.base_intensity = brillo_mapa`.
+8. `set_MAP_intensity()` multiplica por `getattr(map, 'base_intensity', 1.0)`,
+   para que mover los sliders no borre el brillo propio.
+
+### Aviso sobre la paleta SACTA
+
+`SmartColor.set_intensity` pasa a HSV, escala V y satura en V=1.0, de modo que
+**cualquier valor > 1.0 aleja el color del CM exacto de la paleta**. Para los
+tres colores que usan los mapas SEP de LEMH:
+
+| color | CM | satura en | a x1.2 |
+|---|---|---|---|
+| `#b7a686` | Pavlova CM26 | x1.39 | `#dcc7a1` |
+| `#346187` | Matisse CM12 | x1.89 | `#3e74a2` |
+| `#8f518f` | Trendy Pink CM16 | x1.78 | `#ac61ac` |
+
+A x1.2 ninguno satura, pero los tres se desplazan. **A x1.5 Pavlova satura**:
+pide x1.5 y recibe x1.39, mientras los otros dos si suben a x1.5, de modo que
+los tres colores dejan de subir a la vez. Como el cumplimiento de la paleta fue
+el criterio del trabajo sobre esos mapas, **el valor hay que confirmarlo con
+Carlos Barbas** antes de ponerlo en un escenario de produccion.
+
+### Al portarlo a otras copias de GAMMA
+
+No vale copiar y pegar: las copias **ya han divergido en este codigo**. En
+`C:\GAMMA` el setter de `RaMap.intensity` llama a `show(force=True)` y en
+`C:\GAMMA_GLOBAL` llama a `recolor()`, y los numeros de linea no coinciden
+(`class RaMap` 9112 frente a 7827; lector de SACTA 269-285 frente a 987).
+Hay que localizar los 8 puntos por su contenido, no por su linea.

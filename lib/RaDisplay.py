@@ -1081,7 +1081,12 @@ class RaDisplay(object):
 
         # Local Maps
         for map_name in fir.local_maps.keys():
-            map = RaMap(self.c, self.do_scale, intensity=map_intensity)
+            # Brillo propio del mapa (columna H de la hoja SACTA). 1.0 = de siempre.
+            # Se guarda ademas en el objeto para que set_MAP_intensity lo respete
+            # cuando el controlador mueve los sliders de brillo.
+            brillo_mapa = getattr(fir, 'local_maps_brillo', {}).get(map_name, 1.0)
+            map = RaMap(self.c, self.do_scale, intensity=map_intensity * brillo_mapa)
+            map.base_intensity = brillo_mapa
             objects = fir.local_maps[map_name]
             for ob in objects:
                 if ob[0] == 'linea':
@@ -1535,7 +1540,10 @@ class RaDisplay(object):
 
         def set_MAP_intensity():
             for map in self.maps.values():
-                map.intensity = self.intensity["GLOBAL"] * self.intensity["MAP"]
+                # base_intensity es el brillo propio del mapa (columna H de SACTA).
+                # Los mapas que no lo traen valen 1.0 y se comportan como siempre.
+                map.intensity = self.intensity["GLOBAL"] * self.intensity["MAP"] \
+                    * getattr(map, 'base_intensity', 1.0)
 
         def set_TRACKS_intensity():
             for track in self.tracks:

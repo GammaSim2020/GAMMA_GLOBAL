@@ -74,6 +74,41 @@ def _osf_param_si(valor):
     v = str(valor).strip().upper()
     return v[:1] in ('S', 'Y', 'T', '1')
 
+def _brillo_mapa(row):
+    """Brillo propio de un mapa, columna H de la hoja SACTA.
+
+    Devuelve el numero, o None si la celda esta vacia, ausente o no es un
+    brillo valido; quien llama decide que hacer con el None (el escenario
+    entero sin columna H equivale a 1.0 en todos los mapas).
+
+    Es un MULTIPLICADOR RELATIVO sobre el brillo que ya calcula RaDisplay, no
+    un valor absoluto: 1.0 deja exactamente el comportamiento de siempre, y los
+    sliders de brillo del controlador siguen actuando por encima.
+
+    Vale ponerlo en UNA fila cualquiera del mapa o en TODAS: se queda con el
+    primero que encuentra y avisa por log si alguna fila del mismo mapa trae un
+    valor distinto.
+
+    Las versiones de GAMMA anteriores a este cambio no miran mas alla de la
+    columna G, asi que un escenario con columna H sigue abriendo en ellas.
+    """
+    try:
+        valor = row[7].value
+    except IndexError:        # fila mas corta: escenario sin la columna
+        return None
+    if valor is None:
+        return None
+    try:
+        brillo = float(str(valor).replace(',', '.'))   # admite coma decimal
+    except (TypeError, ValueError):
+        logging.warning("Hoja SACTA: brillo %r no es un numero, se ignora", valor)
+        return None
+    if brillo <= 0.0:
+        logging.warning("Hoja SACTA: brillo %r no es positivo, se ignora", valor)
+        return None
+    return brillo
+
+
 def _normalize_sector(name):
     """Reemplaza aliases (TWR/GMC/CLD) por nombres canónicos (LCL/GND/CLR) en un nombre de sector."""
     if name is None:
@@ -983,6 +1018,7 @@ class ESCENARIO:
 
         self.sacta = {}
         self.sacta_order = []
+        self.sacta_brillo = {}   # brillo propio por mapa (columna H)
         try:
             for row in self.book['SACTA'].rows:
                 if row[1].value is None:
@@ -990,6 +1026,17 @@ class ESCENARIO:
                 if row[1].value not in self.sacta.keys():
                     self.sacta[row[1].value] = {}
                     self.sacta_order.append(row[1].value)
+                # El brillo se admite en cualquier fila del mapa, no solo en la
+                # primera: se queda con el primero que aparece.
+                _brillo = _brillo_mapa(row)
+                if _brillo is not None:
+                    _previo = self.sacta_brillo.get(row[1].value)
+                    if _previo is not None and _previo != _brillo:
+                        logging.warning(
+                            "Hoja SACTA: el mapa %s trae brillos distintos (%s y %s); se usa %s",
+                            row[1].value, _previo, _brillo, _previo)
+                    else:
+                        self.sacta_brillo[row[1].value] = _brillo
                 if row[2].value not in self.sacta[row[1].value].keys():
                     self.sacta[row[1].value][row[2].value] = {}
                 if row[3].value not in self.sacta[row[1].value][row[2].value].keys():
@@ -1805,6 +1852,7 @@ class FIR:
         self.rel_points = {}  # Dictionary of points relative to another Format:[RELATIVE_POINT NAME]:[POINT_NAME],
         # [RADIAL],[DISTANCE]
         self.local_maps = {}  # Dictionary of local maps
+        self.local_maps_brillo = {}  # Brillo propio por mapa (columna H de SACTA), 1.0 = normal
         self.aerodromes = {}  # Dictionary of AD_HP objects
         self.tramos = {}
         self._sector_sections = {}  # Section name of each sector
@@ -2386,6 +2434,8 @@ class FIR:
 
             for map_section in datos_escenario.sacta.keys():
                 self.local_maps[map_section] = []
+                self.local_maps_brillo[map_section] = \
+                    getattr(datos_escenario, 'sacta_brillo', {}).get(map_section, 1.0)
 
                 for key, value in datos_escenario.sacta[map_section].items():
                     key = key.lower().title()
@@ -2523,6 +2573,7 @@ def Add_fir(firs, fir):
     firs.iafs = check_len_dict(firs.iafs, fir.iafs)
     firs.local_ads = check_len_dict(firs.local_ads, fir.local_ads)
     firs.local_maps = check_len_dict(firs.local_maps, fir.local_maps)
+    firs.local_maps_brillo = check_len_dict(firs.local_maps_brillo, fir.local_maps_brillo)
     firs.local_maps_order = check_len_dict(firs.local_maps_order, fir.local_maps_order)
     firs.lvl_max = check_len_dict(firs.lvl_max, fir.lvl_max)
     firs.lvl_min = check_len_dict(firs.lvl_min, fir.lvl_min)
