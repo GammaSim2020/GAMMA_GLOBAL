@@ -1939,8 +1939,11 @@ class Aircraft:
         # Suma los minutos aleatorios al tiempo base
         new_minutes = base_time + random_minutes
 
-        # Convierte los minutos nuevamente en formato de tiempo
-        new_hour, new_minutes = divmod(new_minutes, 60)
+        # Convierte los minutos nuevamente en formato de tiempo. El modulo de
+        # 1440 hace que pasar de medianoche de la vuelta al dia siguiente, en
+        # vez de intentar datetime.time(24, ...), que lanza ValueError: con una
+        # TOBT de 23:58 y +5 minutos, 1443 se queda en 00:03.
+        new_hour, new_minutes = divmod(new_minutes % 1440, 60)
         new_time = datetime.time(new_hour, new_minutes)
 
         return new_time

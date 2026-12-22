@@ -2449,3 +2449,48 @@ de `Aircraft.py` (`self.tsat = self.set_tsat(self.tobt)`) **no esta protegida**,
 de modo que una salida con EOBT tardio rompe la construccion del vuelo. Afecta
 igual a `set_tobt` y `set_hopm`. No se toca aqui por no cambiar el
 comportamiento de todos los vuelos en un cambio de la ventana de previstos.
+
+
+## [2026-12-22] Arreglo: random_time reventaba al pasar de medianoche
+
+`Aircraft.random_time` (lib/Aircraft.py) convertia la hora base a minutos del
+dia, sumaba el aleatorio y deshacia la cuenta con `divmod(new_minutes, 60)`
+**sin modulo**. Pasada la medianoche el cociente se iba a 24 o mas y
+`datetime.time(24, 3)` lanza `ValueError: hour must be in 0..23`.
+
+Con una TOBT de 23:58 y los 5 minutos de `set_tsat`, 1443 minutos daban
+`divmod(1443, 60) = (24, 3)` y el vuelo reventaba. **La llamada de
+`Aircraft.py` no esta protegida**:
+
+```python
+if self.eobt:
+    self.tobt = self.set_tobt(self.eobt)
+    self.tsat = self.set_tsat(self.tobt)   # <- aqui
+    self.hopm = self.set_hopm(self.eobt)
+```
+
+asi que una salida con EOBT tardio rompia la construccion del vuelo entera,
+no solo el campo. Afectaba a los cuatro calculos que usan la funcion:
+`set_tobt` (EOBT +1..10), `set_tsat` (TOBT +2..8), `set_hopm` (EOBT +4..7) y
+`set_dtot` (CTOT +0..1).
+
+### El arreglo
+
+```diff
+-        new_hour, new_minutes = divmod(new_minutes, 60)
++        new_hour, new_minutes = divmod(new_minutes % 1440, 60)
+```
+
+El modulo hace que la hora de la vuelta al dia siguiente: 23:58 mas 5 minutos
+pasa a ser 00:03 en vez de reventar. No cambia nada fuera de la medianoche.
+
+Sigue devolviendo un `datetime.time` **sin fecha**, que es lo que esperan los
+que lo usan; quien necesite ordenar por hora cruzando el dia tiene que
+normalizar, como hace `PrevDesp._minutos_hasta_tsat`.
+
+### Comprobado
+
+Banco `test_randomtime.py`: los cruces en los dos sentidos (23:58+5, 23:59+1,
+23:00+60, 23:30+90) y un barrido de **los 1440 minutos del dia por los cuatro
+calculos**, 5760 llamadas, sin una sola excepcion. Antes fallaban las de TOBT
+desde las 23:51 en adelante.
