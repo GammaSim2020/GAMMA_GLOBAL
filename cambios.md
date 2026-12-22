@@ -2494,3 +2494,171 @@ Banco `test_randomtime.py`: los cruces en los dos sentidos (23:58+5, 23:59+1,
 23:00+60, 23:30+90) y un barrido de **los 1440 minutos del dia por los cuatro
 calculos**, 5760 llamadas, sin una sola excepcion. Antes fallaban las de TOBT
 desde las 23:51 en adelante.
+
+
+## [2026-12-22] Arreglo: el stop del servidor no cerraba las bahias OSF
+
+Al parar el ejercicio se cerraban las ventanas de raster pero las bahias OSF
+se quedaban abiertas. El manejador del mensaje ya lo intentaba:
+
+```python
+elif m['message'] == 'stop':
+    for i in range(len(self.display)):
+        self.display[i].exit()
+    for i in range(len(self.display_osf)):   # <- no recorre nada
+        self.display_osf[i].exit()
+```
+
+### Por que no funcionaba. Dos motivos
+
+**1. `display_osf` nunca llega a llenarse.** `RemoteClient` le pasa su lista a
+cada `UCS` como `display_remote`, y `UCS.__init__` la guarda:
+
+```python
+self.display_remote = display_remote      # UCS.py:55, la lista del cliente
+...
+RaDisplay.__init__(self, ...)             # UCS.py:67
+```
+
+pero `RaDisplay.__init__` hace `self.display_remote = []` (RaDisplay.py:52),
+que **reasigna** el atributo a una lista nueva. A partir de ahi las bahias van
+a la lista del display y el cliente se queda con la suya vacia. Lo mismo vuelve
+a pasar en `RaDisplay.sacta` (linea 1350), que tambien reasigna en vez de
+vaciar.
+
+**2. Las bahias no tenian `exit()`.** Ni `OSF` ni `PrevDesp` lo definian, asi
+que aunque la lista hubiera llegado llena, la llamada habria dado
+`AttributeError`. Las ventanas se destruian solo en el cambio de sector, a
+mano, con `window.root.destroy()`.
+
+Y `RaDisplay.exit()` destruye `self.top_level`, que es la ventana del display,
+no la raiz de Tk: por eso los `Toplevel` de las bahias sobrevivian al stop.
+
+### El arreglo
+
+En `OSF` (y por herencia en `PrevDesp`):
+
+- `_vivas`, registro de clase con todas las bahias abiertas, subclases
+  incluidas.
+- `_registrar()`, que mete la bahia al nacer y de paso **poda las muertas**:
+  el cambio de sector destruye ventanas sin pasar por `exit()`, y si no se
+  podara el registro iria creciendo.
+- `_ventana_viva()`, `self.root.winfo_exists()` a prueba de excepciones.
+- `exit()`: cancela los parpadeos pendientes (si no, saltan sobre una ventana
+  ya destruida), destruye la ventana y da de baja la bahia de `_instances` y
+  del singleton `_instance` de la subclase, para que `get_instance` cree una
+  nueva la proxima vez. **Es idempotente**, porque la llaman tanto el stop como
+  `RemoteClient.exit()`.
+- `close_all()`, que recorre el registro y cierra todo.
+
+En `RemoteClient`, el stop y `exit()` llaman a `OSF.close_all()`.
+
+### Por que el registro y no arreglar la lista
+
+Arreglar el reparto de `display_remote` (no reasignarla, vaciarla con
+`[:] = []`) haria que **todos los displays compartieran una sola lista**,
+porque `RemoteClient` pasa la misma a los `n_disp` clientes. Entonces un cambio
+de sector en el display 2 vaciaria tambien las entradas del display 1. El
+registro de instancias vivas no tiene ese problema y es una unica fuente de
+verdad. Los dos bucles de `display_osf` se dejan donde estan: no estorban,
+aunque hoy no recorran nada.
+
+### Comprobado
+
+Banco `test_cierrebahias.py`, con ventanas Tk de verdad: que `close_all` cierra
+las tres y vacia los dos registros, que `PrevDesp` suelta su singleton, que
+`exit()` suelta solo lo suyo, que llamarla dos veces no revienta, que una
+ventana destruida por fuera no rompe el cierre, que los parpadeos se cancelan y
+que cinco bahias muertas no se acumulan en el registro.
+
+
+## [2026-12-22] Dos parametros nuevos en la hoja OSF: zona de transferidas y liberacion de despegados
+
+### 1. Zona donde caen las fichas que nos transfieren de fuera
+
+`receive_transferred_obstaculo` metia la ficha siempre arriba del todo:
+
+```python
+zona_idx = 0  # Zona superior (arriba del todo)
+```
+
+Ahora la zona se indica en la hoja OSF, con una fila por tipo de bahia y el
+mismo formato que el resto de la hoja (bahia, estado, accion, zona). El estado
+es `TRANSF` y la accion `EXT`:
+
+```
+LCL | TRANSF | EXT | 4
+```
+
+No hace falta tocar el lector: la fila entra sola en `state_to_bahia` como
+cualquier otra, y `_zona_fichas_transferidas()` la consulta con la clave
+`(bahia_type, 'TRANSF', 'EXT')`. **Si el escenario no trae la fila, la ficha
+sigue cayendo arriba del todo**, como siempre.
+
+Una zona fuera del rango de la bahia (por ejemplo `zone6` en una de 5) se
+descarta con aviso por log y la ficha se queda arriba, en vez de ir a una zona
+que no existe.
+
+Esto cubre el unico sitio donde la zona de entrada estaba cableada, que es el
+obstaculo transferido. Las fichas de vuelo que llegan transferidas ya sacaban
+su zona de la hoja OSF por su estado y su POF, y eso no cambia.
+
+### 2. Borrado automatico de los despegados
+
+El bloque "3" de `update_fs` borra la ficha a los **2 minutos** de estar en la
+ultima zona. Eso es lo que hace desaparecer solo al trafico ya despegado.
+
+Se condiciona a un parametro nuevo de la hoja OSF, con el formato de siempre
+(nombre en A, SI o NO en B):
+
+```
+BORRAR_DESPEGADOS_AUTO | NO
+```
+
+Con `NO` la ficha se queda en la ultima zona hasta que el controlador la borre
+a mano. **Si el parametro no aparece se asume SI**, que es el comportamiento de
+siempre.
+
+Solo afecta a los **despegues locales**, que es lo que se pidio: la condicion
+mira `ficha["local_dep"]`, asi que las llegadas y el resto se siguen borrando
+a los 2 minutos como siempre. MAP y GA ya estaban excluidos de antes.
+
+**El paso a la ultima zona a los 15 segundos NO se toca.** La ficha se sigue
+moviendo sola; lo que ya no ocurre es que desaparezca.
+
+### Puntos tocados
+
+`lib/FIR.py`
+1. `BORRAR_DESPEGADOS_AUTO` anadido a `_OSF_PARAM_BOOL`.
+
+`lib/osf/OSF.py`
+2. `_zona_fichas_transferidas()`: la zona, 0-based, con validacion del rango.
+3. `_borra_despegados_auto()`: lee el parametro; sin `fir` o sin fila, SI.
+4. `receive_transferred_obstaculo` usa la primera.
+5. El borrado a los 2 minutos se condiciona a la segunda, solo para
+   despegues locales.
+
+### Escenario GCLP
+
+Se le han anadido las dos filas a la hoja OSF (32 y 33): `LCL | TRANSF | EXT |
+4` y `BORRAR_DESPEGADOS_AUTO | NO`.
+
+**El fichero NO se toco con openpyxl**, que habria borrado las consultas de
+Power Query del libro: se edito `xl/worksheets/sheet17.xml` dentro del zip y se
+recompusieron las 44 piezas byte a byte. Comprobado que no falta ninguna y que
+la unica distinta es la hoja.
+
+### Comprobado
+
+Banco `test_paramsosf.py`: los dos parametros con y sin fila, que la zona es
+por tipo de bahia (la fila de LCL no vale para GND), que una zona fuera de
+rango no coloca la ficha donde no existe, el GCLP real de punta a punta (LCL a
+la zona 4, GND arriba del todo, despegados que los borra el controlador) y una copia del GCLP
+anterior a las filas, que se comporta como siempre. Se comprueba ademas que las
+zonas normales siguen igual.
+
+**Nota sobre el escenario:** al abrir el usuario el GCLP en Excel, Excel
+reescribio el libro y convirtio las celdas en linea que se habian anadido a
+entradas de `sharedStrings` (`t="s"`). El contenido no cambio y no se perdio
+ninguna pieza, pero a partir de ahi un reemplazo de texto sobre el XML de la
+hoja ya no encuentra nada: hay que tocar la celda, no la cadena.

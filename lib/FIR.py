@@ -64,6 +64,10 @@ _SECTOR_ALIAS_ORDER = sorted(_SECTOR_ALIASES.keys(), key=lambda a: (-len(a), a))
 # va en mayusculas y sin espacios, para que de igual como se teclee.
 _OSF_PARAM_BOOL = {
     'PP_LIBERA_ARRIBADA_AL_ASUMIR': 'PP_libera_arribada_al_asumir',
+    # A NO, las fichas de despegues locales no se borran solas a los dos
+    # minutos de estar en la ultima zona: las borra el controlador a mano.
+    # Si no aparece, se asume SI.
+    'BORRAR_DESPEGADOS_AUTO': 'borrar_despegados_auto',
 }
 
 

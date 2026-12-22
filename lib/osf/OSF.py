@@ -16,6 +16,7 @@ conf = ConfMgr.GammaConfig()
 
 class OSF(object):
     _instances = {}  # dict: instance_key -> instancia viva
+    _vivas = []      # todas las bahias abiertas, incluidas las de las subclases
 
     @classmethod
     def get_instance(cls, radisplay=None, bahia_type=None, instance_key=None, display_name=None, osf_sector=None, resto_fijo_width=None):
@@ -51,12 +52,93 @@ class OSF(object):
 
         return inst
 
+    def _registrar(self):
+        """Anota esta bahia en el registro de vivas, que es lo que recorre
+        close_all() cuando el servidor manda stop.
+
+        De paso suelta las que ya no tienen ventana: el cambio de sector
+        destruye las suyas directamente (RaDisplay.sacta) sin pasar por exit(),
+        y si no se podaran el registro iria creciendo con bahias muertas.
+        """
+        OSF._vivas[:] = [b for b in OSF._vivas if b._ventana_viva()]
+        OSF._vivas.append(self)
+
+    def _ventana_viva(self):
+        """True si esta bahia aun tiene ventana Tk."""
+        try:
+            return bool(self.root.winfo_exists())
+        except Exception:
+            return False
+
+    def exit(self):
+        """Cierra esta bahia: cancela sus parpadeos, destruye la ventana y la da
+        de baja de los registros.
+
+        Es idempotente a proposito, porque la llaman tanto el stop del servidor
+        como RemoteClient.exit(): llamarla dos veces no debe fallar.
+        """
+        # Un parpadeo pendiente saltaria sobre una ventana ya destruida
+        for task in getattr(self, "_blink_tasks", {}).values():
+            after_id = task.get("after_id")
+            if after_id:
+                try:
+                    self.root.after_cancel(after_id)
+                except Exception:
+                    pass
+        self._blink_tasks = {}
+
+        if self._ventana_viva():
+            try:
+                self.root.destroy()
+            except Exception:
+                pass
+
+        # Baja de los registros, para que get_instance cree una nueva la proxima
+        # vez en vez de devolver esta, ya muerta.
+        try:
+            OSF._vivas.remove(self)
+        except ValueError:
+            pass
+        for clave, inst in list(OSF._instances.items()):
+            if inst is self:
+                del OSF._instances[clave]
+        # Las subclases con singleton propio (PrevDesp) lo sueltan tambien, sin
+        # que OSF tenga que conocerlas.
+        cls = type(self)
+        if getattr(cls, "_instance", None) is self:
+            cls._instance = None
+
+    @classmethod
+    def close_all(cls):
+        """Cierra todas las bahias abiertas, sea cual sea su subclase.
+
+        Por aqui entra el stop del servidor. NO se usa RemoteClient.display_osf
+        porque esa lista nunca llega a tener nada: UCS.__init__ guarda la lista
+        del cliente en self.display_remote y acto seguido llama a
+        RaDisplay.__init__, que la reasigna a una lista nueva. A partir de ahi
+        las bahias van a la lista del display y el cliente se queda con la suya
+        vacia, asi que su bucle de cierre no recorre nada. El registro de
+        instancias vivas es la unica lista fiable de lo que hay abierto.
+        """
+        cerradas = 0
+        for bahia in list(OSF._vivas):
+            try:
+                bahia.exit()
+                cerradas += 1
+            except Exception:
+                logging.warning("No se pudo cerrar una bahia OSF", exc_info=True)
+        del OSF._vivas[:]
+        OSF._instances.clear()
+        logging.info("Cerradas %d bahias OSF", cerradas)
+        return cerradas
+
     def __init__(self, radisplay, bahia_type, display_name=None, osf_sector=None, resto_fijo_width=None):
         self.root = tk.Toplevel()
         self.root.geometry("800x1000")  # ancho x alto en píxeles
         self.root.resizable(width=False, height=True)
         self.root.title("OSF - " + (display_name if display_name else bahia_type))
         self.root.attributes('-topmost', 1)  # Ventana siempre encima del resto
+        self._registrar()
 
         # --- Parámetros recibidos / contexto ---
         self.radisplay = radisplay
@@ -532,6 +614,12 @@ class OSF(object):
                     if pof in (getattr(Aircraft, "MAP", None),
                                getattr(Aircraft, "GA", None)):
                         # Por si acaso, limpiamos cualquier timer previo
+                        self.fs_last_zone_entry.pop(cs, None)
+                        continue
+
+                    # Despegues locales: con BORRAR_DESPEGADOS_AUTO a NO la ficha
+                    # no se va sola a los dos minutos, la borra el controlador.
+                    if ficha.get("local_dep", False) and not self._borra_despegados_auto():
                         self.fs_last_zone_entry.pop(cs, None)
                         continue
 
@@ -1231,12 +1319,60 @@ class OSF(object):
             logging.info("OSF %s: %d ficha(s) de obstaculo creadas desde el escenario",
                          self.bahia_type, creadas)
 
+    def _zona_fichas_transferidas(self):
+        """Zona donde caen las fichas que nos transfieren de fuera, 0-based.
+
+        Se indica en la hoja OSF del escenario con una fila por tipo de bahia,
+        con el mismo formato que el resto de la hoja (bahia, estado, accion,
+        zona). El estado es TRANSF y la accion EXT:
+
+            LCL | TRANSF | EXT | 4
+
+        Si el escenario no trae la fila se mantiene el comportamiento de
+        siempre: arriba del todo, que es la zona 1 de la hoja (indice 0).
+        """
+        try:
+            panel = self.state_to_bahia.get((self.bahia_type, 'TRANSF', 'EXT'))
+        except Exception:
+            panel = None
+        if not panel:
+            return 0
+        idx = self.panel_to_index(panel)
+        if idx < 0 or idx >= self.zonas_count:
+            logging.warning(
+                "Hoja OSF: zona %r no valida para fichas transferidas en la bahia %s "
+                "(tiene %d zonas); se deja arriba del todo",
+                panel, self.bahia_type, self.zonas_count)
+            return 0
+        return idx
+
+    def _borra_despegados_auto(self):
+        """True si las fichas de despegues locales se borran solas a los dos
+        minutos de estar en la ultima zona.
+
+        Parametro BORRAR_DESPEGADOS_AUTO de la hoja OSF, con SI o NO en la
+        columna B. Si no aparece se asume que SI, que es el comportamiento de
+        siempre. Con NO la ficha se queda en la ultima zona hasta que el
+        controlador la borre a mano.
+
+        El paso a la ultima zona a los 15 segundos NO depende de esto: la ficha
+        sigue moviendose sola, lo que no ocurre es que desaparezca.
+        """
+        fir = getattr(self, "fir", None)
+        if fir is None:
+            return True
+        try:
+            return bool(fir.param('borrar_despegados_auto', True))
+        except AttributeError:
+            return True
+
     def receive_transferred_obstaculo(self, obstaculo_texto, obstaculo_color):
         """
         Recibe un obstáculo transferido desde otro sector.
         Lo inserta arriba del todo (zona 0, posición 0).
         """
-        zona_idx = 0  # Zona superior (arriba del todo)
+        # Zona configurable en la hoja OSF; sin fila, arriba del todo
+        zona_idx = self._zona_fichas_transferidas()
         
         ficha = {
             "fields": ["obstaculo"],

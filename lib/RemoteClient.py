@@ -24,6 +24,7 @@ from twisted.protocols.basic import NetstringReceiver
 # Program imports
 from Pseudopilot import PpDisplay
 from UCS import UCS
+from lib.osf.OSF import OSF
 from FIR import *
 # from StripSeries import StripSeries
 import Route  # In order to set the fir object
@@ -211,6 +212,10 @@ class RemoteClient:
             return
 
         elif m['message'] == 'stop':
+            # Las bahias OSF se cierran por su registro de instancias vivas: el
+            # bucle de display_osf de mas abajo no recorre nada, porque esa
+            # lista nunca llega a llenarse (ver OSF.close_all).
+            OSF.close_all()
             for i in range(len(self.display)):
                 self.display[i].exit()
             for i in range(len(self.display_osf)):
@@ -243,6 +248,7 @@ class RemoteClient:
         p = self.protocol
         p.transport.loseConnection()
         p.client = None
+        OSF.close_all()
         for i in range(self.n_disp):
             self.display[i].exit()
             self.display[i] = None
