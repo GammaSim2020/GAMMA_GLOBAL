@@ -2379,3 +2379,73 @@ No vale copiar y pegar: las copias **ya han divergido en este codigo**. En
 `C:\GAMMA_GLOBAL` llama a `recolor()`, y los numeros de linea no coinciden
 (`class RaMap` 9112 frente a 7827; lector de SACTA 269-285 frente a 987).
 Hay que localizar los 8 puntos por su contenido, no por su linea.
+
+
+## [2026-12-22] Parametro torre_cdm: dos modelos de ventana de previstos despegue
+
+La ventana de previstos despegue (`lib/osf/PrevDesp.py`) pasa a tener dos
+modelos, elegidos con un parametro nuevo de la hoja `Escenario`:
+
+| `torre_cdm` | ventana | campo accion |
+|---|---|---|
+| `SI` (o ausente) | lleva ademas **TOBT y TSAT**, como la de LEBL | pasa por **ATC** antes de `S/U` **solo mientras el TSAT este en verde claro** |
+| `NO` | la de siempre, sin esas dos columnas | **nunca** pasa por ATC: de `PRE` a `S/U` |
+
+Si el escenario no trae la fila se asume `SI`.
+
+### Color del TSAT: ventana asimetrica
+
+Se adopta la ventana de la version de LEBL, que es **asimetrica**, pero con los
+colores de GAMMA_GLOBAL:
+
+| situacion | color |
+|---|---|
+| faltan 5 minutos o mas para el TSAT | verde claro `#90EE90` |
+| desde 5 antes hasta 4 despues | verde `#009802` |
+| pasados mas de 4 minutos | amarillo |
+
+Antes era simetrica (+-5) y medida sobre el TSAT; ahora son 5 antes y 4
+despues. El ancla sigue siendo el **TSAT real** (`Aircraft.set_tsat`, que es
+TOBT mas un aleatorio de 2 a 8 minutos), no el EOBT: LEBL muestra el EOBT en la
+columna TSAT (`tsat_txt = tobt_txt`) y eso parece un fallo suyo, no un criterio.
+
+### Arreglo: el color se equivocaba al cruzar la medianoche
+
+El calculo comparaba **minutos del dia**: con un TSAT de las 00:10 y la
+simulacion en las 23:55 salia `10 - 1435 = -1425` y pintaba amarillo, cuando
+faltaban 15 minutos y tocaba verde claro. Al reves pasaba lo mismo.
+
+No se puede arreglar restando fechas porque **el TSAT es un `datetime.time` sin
+fecha** (lo devuelve `Aircraft.random_time`). La diferencia se normaliza al
+rango `[-720, +720)`:
+
+```python
+return (tsat_min - t_min + 720) % 1440 - 720
+```
+
+### Puntos tocados
+
+`lib/FIR.py`
+1. `torre_cdm` anadido a `_PARAM_BOOL` (y por tanto a `_PARAM_KEYS`).
+2. `p['torre_cdm'] = True` en `_default_params`.
+
+`lib/osf/PrevDesp.py`
+3. `TSAT_ANTES = 5` y `TSAT_DESPUES = 4`.
+4. `_torre_cdm()`: lee el parametro; sin `fir` o sin parametro, SI.
+5. `_minutos_hasta_tsat()`: la cuenta, con la normalizacion de medianoche.
+6. `_color_tsat()`: el color, o `None` si el vuelo no tiene TSAT.
+7. En `__init__`, si hay CDM se insertan `tobt` y `tsat` tras `eobt` en el
+   layout; sin CDM se queda el de siempre.
+8. Los dos caminos que coloreaban (al crear la ficha y el recoloreado
+   periodico) pasan a llamar a `_color_tsat`, que antes repetian la cuenta.
+9. El paso ATC se condiciona a `_torre_cdm()` y a que el color sea verde claro.
+
+### Pendiente, aparte de esto
+
+`Aircraft.random_time` revienta pasada la medianoche: hace
+`divmod(new_minutes, 60)` sin modulo, asi que con TOBT 23:58 intenta
+`datetime.time(24, 3)` y lanza `ValueError: hour must be in 0..23`. La llamada
+de `Aircraft.py` (`self.tsat = self.set_tsat(self.tobt)`) **no esta protegida**,
+de modo que una salida con EOBT tardio rompe la construccion del vuelo. Afecta
+igual a `set_tobt` y `set_hopm`. No se toca aqui por no cambiar el
+comportamiento de todos los vuelos en un cambio de la ventana de previstos.

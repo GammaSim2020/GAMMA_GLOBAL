@@ -40,6 +40,62 @@ class PrevDesp(OSF):
 
         return inst
 
+    # ------------------------------------------------------------------
+    # Modo CDM y color del campo TSAT
+    # ------------------------------------------------------------------
+    # La ventana de color es ASIMETRICA, tomada de la version de LEBL: verde
+    # claro mientras falten TSAT_ANTES minutos o mas, verde desde ahi hasta
+    # TSAT_DESPUES minutos despues del TSAT, y amarillo a partir de ese punto.
+    # Los colores son los de GAMMA_GLOBAL (self.light_green, self.green,
+    # self.yellow), no los de LEBL.
+    TSAT_ANTES = 5
+    TSAT_DESPUES = 4
+
+    def _torre_cdm(self):
+        """True si el escenario trabaja en modo CDM.
+
+        Parametro de escenario 'torre_cdm'. Si no aparece se asume que SI,
+        que es como trabaja la torre de LEBL.
+        """
+        fir = getattr(self, "fir", None)
+        if fir is None:
+            return True
+        try:
+            return bool(fir.param('torre_cdm', True))
+        except AttributeError:
+            return True
+
+    def _minutos_hasta_tsat(self, f):
+        """Minutos que faltan para el TSAT del vuelo, o None si no se sabe.
+
+        El TSAT es un datetime.time SIN FECHA (lo devuelve Aircraft.random_time),
+        asi que no se pueden restar fechas. La diferencia se normaliza al rango
+        [-720, +720) para que cruzar la medianoche no la invierta: con un TSAT
+        de las 00:10 y la simulacion en las 23:55 han de faltar 15 minutos, no
+        sobrar 1425.
+        """
+        t_sim = getattr(self.radisplay, "t", None)
+        tsat = getattr(f, "tsat", None)
+        if t_sim is None or tsat is None:
+            return None
+        try:
+            t_min = t_sim.hour * 60 + t_sim.minute
+            tsat_min = tsat.hour * 60 + tsat.minute
+        except AttributeError:
+            return None
+        return (tsat_min - t_min + 720) % 1440 - 720
+
+    def _color_tsat(self, f):
+        """Color del campo TSAT, o None si el vuelo no tiene TSAT."""
+        diff = self._minutos_hasta_tsat(f)
+        if diff is None:
+            return None
+        if diff >= self.TSAT_ANTES:
+            return self.light_green
+        if diff >= -self.TSAT_DESPUES:
+            return self.green
+        return self.yellow
+
     def __init__(self, radisplay, bahia_type="CLR"):
         # PrevDesp trabaja sobre CLR por diseno.
         if not bahia_type:
@@ -80,6 +136,14 @@ class PrevDesp(OSF):
             ("CLR", "dep_local"): ["act", "callsign", "autorizacion", "type", "park", "eobt", "ctot", "hopm",
                                    "dest", "rwydep", "sid", "cfl", "cssr", "rules", "dtot", "qnh", "resto"],
         }
+
+        # En modo CDM la ventana lleva ademas TOBT y TSAT, como la de LEBL.
+        # Sin CDM se queda la de siempre, sin esas dos columnas.
+        if self._torre_cdm():
+            _campos = list(self.layouts[("CLR", "dep_local")])
+            _pos = _campos.index("eobt") + 1
+            self.layouts[("CLR", "dep_local")] = (
+                _campos[:_pos] + ["tobt", "tsat"] + _campos[_pos:])
         
         # Títulos personalizados para las columnas (modifica aquí)
         self.column_titles = {
@@ -786,34 +850,12 @@ class PrevDesp(OSF):
             # Si falla cualquier cosa, continúa sin resaltes
             pass
         
-        # Resaltes para TSAT según la diferencia con HACT
-        # HACT: hora actual de simulación (self.radisplay.t)
+        # Color del campo TSAT. La ventana asimetrica y el cruce de medianoche
+        # los resuelve _color_tsat.
         try:
-            t_sim = getattr(self.radisplay, "t", None)
-            if t_sim is None:
-                pass  # No hay tiempo, no aplicar resalte
-            else:
-                tsat = getattr(f, "tsat", None)
-                if tsat is not None:
-                    # Convertir a minutos para comparación: horas*60 + minutos
-                    try:
-                        t_sim_minutes = t_sim.hour * 60 + t_sim.minute
-                        tsat_minutes = tsat.hour * 60 + tsat.minute
-                    except AttributeError:
-                        # Si no tienen atributos hour/minute, saltar resalte
-                        pass
-                    else:
-                        diff_minutes = tsat_minutes - t_sim_minutes
-                        
-                        # Resalte 1 (verde claro): HACT < TSAT - 5min
-                        if diff_minutes > 5:
-                            field_colors["tsat"] = self.light_green
-                        # Resalte 2 (verde): TSAT - 5min <= HACT <= TSAT + 5min
-                        elif -5 <= diff_minutes <= 5:
-                            field_colors["tsat"] = self.green
-                        # Resalte 3 (amarillo): HACT > TSAT + 5min
-                        elif diff_minutes < -5:
-                            field_colors["tsat"] = self.yellow
+            _col_tsat = self._color_tsat(f)
+            if _col_tsat is not None:
+                field_colors["tsat"] = _col_tsat
         except Exception:
             # Si falla cualquier cosa, continúa sin resaltes
             pass
@@ -1033,27 +1075,14 @@ class PrevDesp(OSF):
                     except Exception:
                         pass
                 
-                # --- Resaltes TSAT (threshold ±5min) ---
-                tsat = getattr(f, "tsat", None)
-                if tsat is not None:
-                    try:
-                        tsat_minutes = tsat.hour * 60 + tsat.minute
-                        diff_minutes = tsat_minutes - t_sim_minutes
-                        
-                        new_color = None
-                        if diff_minutes > 5:
-                            new_color = self.light_green
-                        elif -5 <= diff_minutes <= 5:
-                            new_color = self.green
-                        elif diff_minutes < -5:
-                            new_color = self.yellow
-                        
-                        # Si el color cambió, marcar para redibujar
-                        if new_color is not None and field_colors.get("tsat") != new_color:
-                            field_colors["tsat"] = new_color
-                            needs_redraw = True
-                    except Exception:
-                        pass
+                # --- Resalte del TSAT (ver _color_tsat) ---
+                try:
+                    new_color = self._color_tsat(f)
+                    if new_color is not None and field_colors.get("tsat") != new_color:
+                        field_colors["tsat"] = new_color
+                        needs_redraw = True
+                except Exception:
+                    pass
             
             # Redibujar si algún color cambió
             if needs_redraw:
@@ -1174,7 +1203,13 @@ class PrevDesp(OSF):
             # Insertar paso intermedio "ATC" entre PREPARING y STARTING.
             # Solo para PrevDesp: OSF_DEPSEQ no se toca porque OSF.py lo comparte
             # y no debe mostrar este paso.
-            if hasattr(Aircraft, "AUTHORIZATION") and Aircraft.PREPARING in seq:
+            #
+            # Solo en modo CDM, y solo mientras el TSAT siga en VERDE CLARO, es
+            # decir faltando 5 minutos o mas. Dentro de la ventana (verde) o ya
+            # pasada (amarillo) se va directo a S/U, sin pasar por ATC.
+            if (hasattr(Aircraft, "AUTHORIZATION") and Aircraft.PREPARING in seq
+                    and self._torre_cdm()
+                    and self._color_tsat(f) == self.light_green):
                 prep_idx = seq.index(Aircraft.PREPARING)
                 seq.insert(prep_idx + 1, Aircraft.AUTHORIZATION)
 

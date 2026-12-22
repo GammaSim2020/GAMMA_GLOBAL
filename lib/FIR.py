@@ -136,7 +136,8 @@ def _normalize_sector(name):
 # ---------------------------------------------------------------------------
 _PARAM_BOOL = ('stca', 'separar_etiquetas', 'tabulares_aux', 'tabulares_aux_actualizar',
                'prevdesp_actualizar_ficha', 'sob_tabular', 'osf_lcl_por_sector',
-               'pp_arrastre_pantalla', 'pp_asumir_arranca')
+               'pp_arrastre_pantalla', 'pp_asumir_arranca',
+               'torre_cdm')
 _PARAM_NUM = ('preimpresion_arr', 'preimpresion_dep', 'tfl_dep_local', 'tfl_defecto')
 _PARAM_LIST = ('orientaciones', 'pp_asumir_rodaje_salvo', 'activacion_manual_ads', 'ads_sin_fichas_fijo')
 _PARAM_STR = ('smr_ad',)
@@ -188,6 +189,10 @@ def _default_params(name, aps, sectors, ads=None):
     p['osf_lcl_por_sector'] = (name == 'LEPA')
     p['pp_arrastre_pantalla'] = (name != 'LEMD')
     p['pp_asumir_arranca'] = name in ('LEMD', 'LEBL')
+    # Torre con CDM: la ventana de previstos despegue lleva TOBT y TSAT, y el
+    # campo accion pasa por ATC antes de S/U mientras el TSAT siga en verde
+    # claro. Si el escenario no dice nada se asume que SI.
+    p['torre_cdm'] = True
     p['pp_asumir_rodaje_salvo'] = ['GND ES', 'GND EN'] if name == 'LEMD' else []
     if name == 'LEMD':
         p['orientaciones'] = ['FIELD', 'NORTH', 'EAST', 'SOUTH', 'WEST']
